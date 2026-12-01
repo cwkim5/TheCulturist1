@@ -3,6 +3,7 @@
 // ============================================================================
 const GAME_CONFIG = {
   DEBUG_UNLOCK_TAINTED: true,
+  DEBUG_UNLOCK_TRUE_KEY: true,
   PLAYER: {
     SPEED: 190,
     DAGGER_RANGE: 62,
@@ -418,7 +419,107 @@ class PreloadScene extends Phaser.Scene {
     thornGfx.strokeTriangle(15, 8, 2, 2, 2, 14);
     thornGfx.generateTexture('thorn_bolt', 16, 16);
     thornGfx.destroy();
+
+    // ==========================================
+    // [Dreamlands 보스 텍스처] OUKRANOS (96x96)
+    // 구형+마름모 기반 회색 가면 + 검정 무늬 + 뚫린 중앙 눈 + 양측 평행 백색 날개
+    // ==========================================
+    const oukGfx = this.make.graphics({ x: 0, y: 0, add: false });
+    const cx = 48;
+    const cy = 48;
+
+    // 1) 양쪽 평행하게 뻗은 흰색 발광 날개 (상/하 대칭, 보스 진행축과 평행)
+    [-1, 1].forEach((side) => {
+      const wy = cy + side * 34; // 보스 중심에서 위/아래로 평행 배치
+
+      // 외곽 은은한 백색/창백한 푸른빛 후광 (Glow)
+      oukGfx.fillStyle(0xe0f2fe, 0.28);
+      oukGfx.beginPath();
+      oukGfx.moveTo(82, wy);                  // 날개 앞끝
+      oukGfx.lineTo(54, wy + side * 11);      // 바깥쪽 각
+      oukGfx.lineTo(10, wy + side * 6);       // 뒷날개 끝
+      oukGfx.lineTo(24, wy - side * 5);       // 안쪽 홈
+      oukGfx.closePath();
+      oukGfx.fillPath();
+
+      // 순백 메인 날개 본체
+      oukGfx.fillStyle(0xffffff, 0.96);
+      oukGfx.lineStyle(1.5, 0xcbd5e1, 0.9);
+      oukGfx.beginPath();
+      oukGfx.moveTo(76, wy);                  // 앞쪽 예리한 끝
+      oukGfx.lineTo(52, wy + side * 8);       // 외곽 깃
+      oukGfx.lineTo(16, wy + side * 4);       // 뒤쪽 평행 끝
+      oukGfx.lineTo(28, wy - side * 3);       // 안쪽 라인
+      oukGfx.closePath();
+      oukGfx.fillPath();
+      oukGfx.strokePath();
+
+      // 안쪽 보조 평행 깃 (이중 날개 디테일)
+      const innerY = cy + side * 24;
+      oukGfx.fillStyle(0xf8fafc, 0.85);
+      oukGfx.fillTriangle(64, innerY, 26, innerY + side * 4, 34, innerY - side * 2);
+    });
+
+    // 2) 기본 구형(Sphere) 베이스
+    oukGfx.fillStyle(0x475569, 1);
+    oukGfx.lineStyle(2, 0x0f172a, 0.95);
+    oukGfx.fillCircle(cx, cy, 22);
+    oukGfx.strokeCircle(cx, cy, 22);
+
+    // 3) 구형 위에 겹쳐지는 마름모형 회색 가면 (Rhombus Mask)
+    oukGfx.fillStyle(0x94a3b8, 1);
+    oukGfx.lineStyle(2.5, 0x1e293b, 1);
+    oukGfx.beginPath();
+    oukGfx.moveTo(cx + 30, cy);      // 전방(오른쪽) 가면 끝
+    oukGfx.lineTo(cx, cy - 22);      // 상단 모서리
+    oukGfx.lineTo(cx - 26, cy);      // 후방(왼쪽) 가면 끝
+    oukGfx.lineTo(cx, cy + 22);      // 하단 모서리
+    oukGfx.closePath();
+    oukGfx.fillPath();
+    oukGfx.strokePath();
+
+    // 가면 입체감을 주는 밝은 회색 내측 면
+    oukGfx.fillStyle(0xb0bec5, 0.55);
+    oukGfx.beginPath();
+    oukGfx.moveTo(cx + 22, cy);
+    oukGfx.lineTo(cx, cy - 15);
+    oukGfx.lineTo(cx - 18, cy);
+    oukGfx.lineTo(cx, cy + 15);
+    oukGfx.closePath();
+    oukGfx.fillPath();
+
+    // 4) 가면 위 검정 문양 (Black Ritual Markings)
+    oukGfx.lineStyle(2.2, 0x09080d, 0.95);
+    // 전후 중심축 직선 문양
+    oukGfx.lineBetween(cx - 22, cy, cx - 10, cy);
+    oukGfx.lineBetween(cx + 12, cy, cx + 26, cy);
+    // 상하 대칭 꺾임 문양 (눈물/균열 모티프)
+    [-1, 1].forEach((side) => {
+      oukGfx.beginPath();
+      oukGfx.moveTo(cx + 14, cy + side * 6);
+      oukGfx.lineTo(cx + 2, cy + side * 14);
+      oukGfx.lineTo(cx - 10, cy + side * 9);
+      oukGfx.strokePath();
+
+      // 작은 검정 점/쐐기 포인트
+      oukGfx.fillStyle(0x09080d, 1);
+      oukGfx.fillCircle(cx - 13, cy + side * 5, 2);
+    });
+
+    // 5) 가운데 뚫린 눈 구멍 (Hollow Eye Socket)
+    // 바깥쪽 어두운 턱(Bevel)
+    oukGfx.fillStyle(0x1e293b, 1);
+    oukGfx.fillEllipse(cx + 1, cy, 18, 12);
+    // 완전히 뚫린 칠흑 공허 구멍
+    oukGfx.fillStyle(0x050508, 1);
+    oukGfx.lineStyle(1.5, 0x09080d, 1);
+    oukGfx.fillEllipse(cx + 1, cy, 13, 8);
+    oukGfx.strokeEllipse(cx + 1, cy, 13, 8);
+
+    oukGfx.generateTexture('oukranos', 96, 96);
+    oukGfx.destroy();
   }
+
 }
 
 // ============================================================================
@@ -465,6 +566,8 @@ class MainScene extends Phaser.Scene {
       lastCthulhuSpitTime: 0,
       slashCombo: 0,
       lastSlashTime: 0,
+      isTaintedAct2: false,
+      isTrueRlyeh: false, // ★ 진엔딩 루트(황금 르뤼에) 진입 여부
     };
 
     this.state.isExAwakened = false;
@@ -501,22 +604,18 @@ class MainScene extends Phaser.Scene {
           this.triggerTier2Evolution('BETA');
         }
       },
-      200: () => this.spawnGreatDeepOne(), // ★ 200킬: 그레이트 딥 원 강림!
+      200: () => {
+        if (this.state.isTaintedAct2) {
+          this.spawnOukranos();
+        } else {
+          this.spawnGreatDeepOne();
+        }
+      },
     };
 
     this.state.startTime = this.time.now;
 
-    this.pauseText = this.add
-      .text(400, 300, 'PAUSED', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '48px',
-        color: '#ffffff',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(300)
-      .setVisible(false);
+    this.createPauseGrimoire();
 
     this.input.keyboard.on('keydown-ESC', () => {
       if (this.state.isGameOver) return;
@@ -525,13 +624,14 @@ class MainScene extends Phaser.Scene {
       if (this.state.isPaused) {
         this.physics.world.isPaused = true;
         this.time.paused = true;
-        this.tweens.pauseAll(); // 트윈 일시정지
-        this.pauseText.setVisible(true);
+        this.tweens.pauseAll();
+        this.refreshGrimoire(); // ★ 열 때마다 최신 해금 상태 반영
+        this.pauseContainer.setVisible(true);
       } else {
         this.physics.world.isPaused = false;
         this.time.paused = false;
-        this.tweens.resumeAll(); // 트윈 재개
-        this.pauseText.setVisible(false);
+        this.tweens.resumeAll();
+        this.pauseContainer.setVisible(false);
       }
     });
 
@@ -753,7 +853,7 @@ class MainScene extends Phaser.Scene {
       delay: 950,
       loop: true,
       callback: () => {
-        if (this.state.form === 'HASTUR') this.triggerHasturWhip();
+        if (this.state.form === 'HASTUR' && this.state.awakeningPath !== 'GAMMA') this.triggerHasturWhip();
       },
     });
 
@@ -1385,7 +1485,7 @@ class MainScene extends Phaser.Scene {
       .text(
         20,
         565,
-        '[WASD] Move | [L-Click] Dagger Slash | [R-Click] Parry | [SPACE] Dash',
+        '[WASD] Move | [L-Click] Slash | [R-Click] Parry | [SPACE] Dash | [ESC] Pause / Grimoire',
         { fontFamily: 'monospace', fontSize: '12px', color: '#64748b' }
       )
       .setScrollFactor(0)
@@ -1402,6 +1502,95 @@ class MainScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(200)
       .setAlpha(0);
+  }
+
+  createPauseGrimoire() {
+    this.GRIMOIRE_LIST = [
+      { key: 'HASTUR', name: 'HASTUR', color: '#facc15', hint: 'Claim the Yellow Altar at 10 sacrifices.' },
+      { key: 'CTHULHU', name: 'CTHULHU', color: '#10b981', hint: 'Claim the Emerald Altar at 10 sacrifices.' },
+      { key: 'CTHUGHA', name: 'CTHUGHA', color: '#f97316', hint: 'Claim the Flame Altar at 10 sacrifices.' },
+      { key: 'NYARLATHOTEP', name: 'NYARLATHOTEP', color: '#c084fc', hint: 'Reach 30 sacrifices without dashing or parrying.' },
+      { key: 'DAGON', name: 'DAGON', color: '#38bdf8', hint: 'Parry 12 strikes without ever swinging your blade.' },
+      { key: 'THE FAITHLESS', name: 'THE FAITHLESS', color: '#ef4444', hint: 'Deny all altars and reach 40 sacrifices.' },
+      { key: 'TRUE_MORTAL', name: 'TRUE MORTAL', color: '#f8fafc', hint: '40 sacrifices unharmed (≤40 slashes, ≥5 parries).', hideHint: true },
+      { key: 'NODENS', name: 'NODENS', color: '#7dd3fc', hint: 'Cleave the empty air 100 times with bloodless hands.', hideHint: true },
+    ];
+
+    this.pauseContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(300).setVisible(false);
+
+    // 반투명 암전 배경 + 중앙 금서 패널
+    const bg = this.add.rectangle(400, 300, 800, 600, 0x050508, 0.78);
+    const panel = this.add.rectangle(400, 315, 620, 400, 0x0f0c14, 0.92).setStrokeStyle(2, 0x334155);
+
+    const title = this.add
+      .text(400, 75, 'PAUSED', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '36px',
+        color: '#f8fafc',
+        fontStyle: 'bold',
+        letterSpacing: 4,
+      })
+      .setOrigin(0.5);
+
+    const sub = this.add
+      .text(400, 140, '— GRIMOIRE OF ASCENSION —', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '15px',
+        color: '#94a3b8',
+        letterSpacing: 2,
+      })
+      .setOrigin(0.5);
+
+    const resumeHint = this.add
+      .text(400, 540, '[ PRESS ESC TO RESUME ]', {
+        fontFamily: 'monospace',
+        fontSize: '13px',
+        color: '#64748b',
+      })
+      .setOrigin(0.5);
+
+    this.pauseContainer.add([bg, panel, title, sub, resumeHint]);
+
+    // 8개 항목 텍스트 슬롯 생성
+    this.grimoireRows = this.GRIMOIRE_LIST.map((item, idx) => {
+      const y = 182 + idx * 38;
+      const nameTxt = this.add.text(120, y, '???', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#64748b',
+      });
+      const hintTxt = this.add.text(275, y + 1, item.hint, {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        color: '#94a3b8',
+      });
+      this.pauseContainer.add([nameTxt, hintTxt]);
+      return { item, nameTxt, hintTxt };
+    });
+  }
+
+  recordGrimoireUnlock(formKey) {
+    if (!formKey || formKey === 'MORTAL CULTIST') return;
+    const saved = JSON.parse(localStorage.getItem('culturist_grimoire') || '[]');
+    if (!saved.includes(formKey)) {
+      saved.push(formKey);
+      localStorage.setItem('culturist_grimoire', JSON.stringify(saved));
+    }
+  }
+
+  refreshGrimoire() {
+    const unlocked = JSON.parse(localStorage.getItem('culturist_grimoire') || '[]');
+    this.grimoireRows.forEach(({ item, nameTxt, hintTxt }) => {
+      const isUnlocked = unlocked.includes(item.key);
+      if (isUnlocked) {
+        nameTxt.setText(`✦ ${item.name}`).setColor(item.color);
+        hintTxt.setText(item.hint).setColor('#cbd5e1');
+      } else {
+        nameTxt.setText('  ???').setColor('#475569');
+        hintTxt.setText(item.hideHint ? '???' : item.hint).setColor('#64748b');
+      }
+    });
   }
 
   update(time) {
@@ -1564,6 +1753,11 @@ class MainScene extends Phaser.Scene {
 
     if (this.state.form === 'THE FAITHLESS' && this.state.awakeningPath === 'GAMMA') {
       this.slashFaithlessJudgement(angle);
+      return;
+    }
+
+    if (this.state.form === 'HASTUR' && this.state.awakeningPath === 'GAMMA') {
+      this.slashHasturGamma(angle);
       return;
     }
 
@@ -1791,6 +1985,115 @@ class MainScene extends Phaser.Scene {
 
     // 묵직한 단발 쿨다운 (600ms)
     this.time.delayedCall(600, () => {
+      this.state.canSlash = true;
+    });
+  }
+
+  slashHasturGamma(angle) {
+    const castRange = 260; // 낙뢰 사거리 (기존 채찍 210보다 넓게)
+    const strikeDmg = 55;  // 낙뢰 기본 데미지 (감마 배율 1.9x 별도 적용)
+    
+
+    // 2. 사거리 내 모든 적 탐색
+    const targets = this.enemies
+      .getChildren()
+      .filter(
+        (e) =>
+          e.active &&
+          Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y) <=
+            castRange + (e.isBoss ? 28 : 0)
+      );
+
+    // 낙뢰 시각 연출 헬퍼 (하늘에서 수직 낙하)
+    const dropLightning = (tx, ty) => {
+      const boltGfx = this.add
+        .graphics()
+        .setDepth(16)
+        .setBlendMode(Phaser.BlendModes.ADD);
+
+      const topY = ty - 260;
+      const segs = 6;
+
+      const drawBolt = (width, color, alpha, jitter) => {
+        boltGfx.lineStyle(width, color, alpha);
+        boltGfx.beginPath().moveTo(tx + Phaser.Math.Between(-12, 12), topY);
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs;
+          const bx = tx + Phaser.Math.Between(-jitter, jitter);
+          const by = Phaser.Math.Linear(topY, ty, t);
+          boltGfx.lineTo(bx, by);
+        }
+        boltGfx.lineTo(tx, ty).strokePath();
+      };
+
+      drawBolt(6, 0xfacc15, 0.85, 16);
+      drawBolt(2.5, 0xffffff, 1, 8);
+
+      this.tweens.add({
+        targets: boltGfx,
+        alpha: 0,
+        duration: 200,
+        onComplete: () => boltGfx.destroy(),
+      });
+
+      // 착탄 지점 황금 충격파
+      const impact = this.add
+        .circle(tx, ty, 12, 0xfef08a, 0.7)
+        .setStrokeStyle(2.5, 0xfacc15, 1)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: impact,
+        scale: 3.2,
+        alpha: 0,
+        duration: 220,
+        ease: 'Cubic.easeOut',
+        onComplete: () => impact.destroy(),
+      });
+    };
+
+    // 3. 타격 처리: 사거리 내 모든 적에게 낙뢰 + 감전 풀스택(3스택) 즉시 부여
+    if (targets.length > 0) {
+      this.cameras.main.shake(120, 0.011);
+
+      targets.forEach((e) => {
+        if (!e.active) return;
+        const ex = e.x;
+        const ey = e.y;
+        dropLightning(ex, ey);
+
+        // 본 낙뢰 타격 (전조 중이면 카운터 판정)
+        this.damageEnemy(e, strikeDmg, null, e.isWindingUp);
+
+        // 살아남았다면 즉시 감전 3스택 부여 -> 마비 + 과전류 추가타(35) 발동
+        if (e.active) {
+          if (e.isParalyzed) {
+            // 이미 마비 중인 적에게도 과전류 추가타가 씹히지 않도록 즉시 추가타 적용
+            this.damageEnemy(e, 35, null, false);
+          } else {
+            this.addShockStack(e, 3);
+          }
+        }
+      });
+    } else {
+      // 사거리 내 적이 없으면 마우스 방향(사거리 끝)에 빈 낙뢰 시전
+      const worldPt = this.cameras.main.getWorldPoint(
+        this.input.activePointer.x,
+        this.input.activePointer.y
+      );
+      const dist = Math.min(
+        Phaser.Math.Distance.Between(this.player.x, this.player.y, worldPt.x, worldPt.y),
+        castRange
+      );
+      dropLightning(
+        this.player.x + Math.cos(angle) * dist,
+        this.player.y + Math.sin(angle) * dist
+      );
+    }
+
+    // 묵직한 마법 시전 쿨다운 (520ms)
+    this.time.delayedCall(520, () => {
       this.state.canSlash = true;
     });
   }
@@ -2259,7 +2562,7 @@ class MainScene extends Phaser.Scene {
       (this.state.dmgMult || 1);
 
     // ★ 2. 그레이트 딥 원 특성: 받는 피해 70% 적용 (30% 피해 감소)
-    if (enemy.isGreatDeepOne) {
+    if (enemy.isGreatDeepOne || enemy.isOukranos) {
       finalDmg *= 0.7;
     }
 
@@ -2670,6 +2973,12 @@ class MainScene extends Phaser.Scene {
         this.hudGuide
           .setText(`⚖️ [The Judgement] Wield the holy greatsword of reckoning! (DAMAGE x${st.gammaMult})`)
           .setColor('#facc15');
+      } else if (form === 'HASTUR') {
+        this.cameras.main.flash(750, 250, 204, 21);
+        this.cameras.main.shake(600, 0.03);
+        this.hudGuide
+          .setText(`⚡ [γ: Hastur] Auto-whip ceased. Every cast calls down full-charge lightning upon all nearby foes! (DAMAGE x${st.gammaMult})`)
+          .setColor('#fde047');
       } else {
         this.cameras.main.flash(750, 220, 38, 38);
         this.cameras.main.shake(700, 0.035);
@@ -2677,6 +2986,7 @@ class MainScene extends Phaser.Scene {
           .setText(`⚠️ [γ-Awakening: Tainted Madness] Ruinous power unleashed! (DAMAGE x${st.gammaMult})`)
           .setColor('#f43f5e');
       }
+
     }
 
     // 3. 각성 충격파 링 & 주변 적 넉백
@@ -6253,6 +6563,10 @@ class MainScene extends Phaser.Scene {
       this.handleGreatDeepOneAI(time);
       return;
     }
+    if (this.boss.isOukranos) {
+      this.handleOukranosAI(time);
+      return;
+    }
 
     // ★ 체력 50% 이하 시 즉시 2페이즈 돌입 체크
     if (this.boss.phase === 1 && this.boss.hp <= this.boss.maxHp * 0.5) {
@@ -6526,6 +6840,459 @@ class MainScene extends Phaser.Scene {
     }
   }
 
+  spawnOukranos() {
+    if (this.state.isAct2BossSpawned || this.state.isGameOver) return;
+    this.state.isAct2BossSpawned = true;
+    this.state.isBossSpawned = true;
+
+    if (this.deepOneTimer) this.deepOneTimer.remove();
+    if (this.voidCallerTimer) this.voidCallerTimer.remove();
+    this.enemies.clear(true, true);
+    this.projectiles.clear(true, true);
+
+    this.cameras.main.flash(1000, 226, 232, 240);
+    this.cameras.main.shake(1100, 0.035);
+
+    this.bossHpBg.setVisible(true);
+    this.bossHpBar.setVisible(true);
+    this.bossHpBar.width = 420;
+    this.bossHpBar.setFillStyle(0xe2e8f0);
+    this.bossName
+      .setText('OUKRANOS, PHANTOM OF THE DREAMLANDS')
+      .setColor('#e2e8f0')
+      .setVisible(true);
+
+    const angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    const bx = Phaser.Math.Clamp(this.player.x + Math.cos(angle) * 340, 120, 1280);
+    const by = Phaser.Math.Clamp(this.player.y + Math.sin(angle) * 340, 120, 1280);
+
+    this.boss = this.physics.add.sprite(bx, by, 'oukranos').setDepth(12);
+    this.boss.setCollideWorldBounds(true);
+    this.boss.body.setCircle(26, 22, 22);
+
+    this.boss.hp = 4200; // 피해 30% 감소 적용 시 실질 체력 6,000
+    this.boss.maxHp = 4200;
+    this.boss.isBoss = true;
+    this.boss.isOukranos = true;
+    this.boss.knockbackImmune = true;
+    this.boss.phase = 1;
+    this.boss.isAttacking = false;
+    this.boss.isHitCooldown = false;
+    this.boss.nextPatternTime = this.time.now + 2200;
+
+    this.oukClones = []; // 패턴 중 생성되는 환영 스프라이트 관리용
+    this.enemies.add(this.boss);
+
+    // 접촉 피격 & 패링 판정
+    this.physics.add.overlap(this.player, this.boss, () => {
+      if (
+        !this.boss ||
+        !this.boss.active ||
+        this.boss.alpha < 0.4 ||
+        this.state.isDashing ||
+        this.boss.isHitCooldown
+      )
+        return;
+
+      const counterAngle = Phaser.Math.Angle.Between(
+        this.player.x,
+        this.player.y,
+        this.boss.x,
+        this.boss.y
+      );
+
+      if (this.state.isParrying) {
+        this.registerParrySuccess();
+        if (this.state.form === 'DAGON') this.triggerDagonWave();
+        if (this.state.form === 'NYARLATHOTEP') {
+          this.triggerNyarlaBlink(this.boss, false);
+        }
+        if (!this.boss || !this.boss.active) return;
+        this.damageEnemy(this.boss, 120, counterAngle, true);
+      } else {
+        this.cameras.main.shake(200, 0.022);
+        this.cameras.main.flash(120, 180, 0, 0);
+        this.takeDamage(this.boss.phase === 2 ? 30 : 22);
+      }
+
+      if (!this.boss || !this.boss.active) return;
+      this.boss.isHitCooldown = true;
+      this.time.delayedCall(500, () => {
+        if (this.boss && this.boss.active) this.boss.isHitCooldown = false;
+      });
+    });
+
+    this.hudGuide
+      .setText('👁️ [OUKRANOS] The faceless phantom of the Dreamlands descends!')
+      .setColor('#e2e8f0');
+  }
+
+  // 오쿠라누스 전용 탄환 발사 헬퍼
+  fireDreamBolt(x, y, angle, speed, scale = 1.25) {
+    if (this.state.isGameOver) return;
+    const bolt = this.projectiles.create(x, y, 'dream_bolt').setDepth(9).setScale(scale);
+    bolt.setRotation(angle);
+    bolt.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+    this.time.delayedCall(3400, () => {
+      if (bolt && bolt.active) bolt.destroy();
+    });
+    return bolt;
+  }
+
+  // 오쿠라누스 메인 AI
+  handleOukranosAI(time) {
+    if (!this.boss || !this.boss.active) return;
+
+    // 2페이즈 뚫린 눈 안광 동기화
+    if (this.boss.phase === 2 && this.bossEyeCore && this.bossEyeParticles) {
+      this.bossEyeCore.setPosition(this.boss.x, this.boss.y);
+      this.bossEyeParticles.setPosition(this.boss.x, this.boss.y);
+      const vis = this.boss.alpha > 0.4;
+      this.bossEyeCore.setVisible(vis);
+      this.bossEyeParticles.emitting = vis;
+    }
+
+    if (this.boss.phase === 1 && this.boss.hp <= this.boss.maxHp * 0.5) {
+      this.triggerOukranosPhase2();
+      return;
+    }
+
+    if (this.boss.isAttacking) return;
+
+    const isP2 = this.boss.phase === 2;
+    const baseAngle = Phaser.Math.Angle.Between(
+      this.boss.x,
+      this.boss.y,
+      this.player.x,
+      this.player.y
+    );
+
+    if (time > this.boss.nextPatternTime) {
+      this.boss.isAttacking = true;
+      this.boss.setVelocity(0, 0);
+
+      const pat = Phaser.Math.Between(0, 2);
+      if (pat === 0) this.oukPattern1_PhantomDash(isP2, isP2 ? 2 : 1);
+      else if (pat === 1) this.oukPattern2_MirageRing(isP2);
+      else if (pat === 2) this.oukPattern3_AfterimageBarrage(isP2);
+
+      const cd = isP2
+        ? Phaser.Math.Between(1600, 2300)
+        : Phaser.Math.Between(2400, 3200);
+      this.boss.nextPatternTime = time + cd;
+    } else {
+      // 평상시 유영 이동 + 은은한 백색 잔상
+      const spd = isP2 ? 150 : 115;
+      this.boss.setRotation(baseAngle);
+      this.boss.setVelocity(Math.cos(baseAngle) * spd, Math.sin(baseAngle) * spd);
+
+      if (Math.random() < 0.18) {
+        const ghost = this.add
+          .sprite(this.boss.x, this.boss.y, 'oukranos')
+          .setRotation(baseAngle)
+          .setAlpha(0.22)
+          .setTint(0xe0f2fe)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(11);
+        this.tweens.add({
+          targets: ghost,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => ghost.destroy(),
+        });
+      }
+    }
+  }
+
+  // 2페이즈 각성 연출 (뚫린 눈 개안)
+  triggerOukranosPhase2() {
+    this.boss.phase = 2;
+    this.boss.isAttacking = true;
+    this.boss.setVelocity(0, 0);
+
+    this.cameras.main.flash(950, 103, 232, 249);
+    this.cameras.main.shake(950, 0.038);
+
+    this.bossName
+      .setText('★ OUKRANOS, THE AWAKENED MIRAGE (PHASE 2) ★')
+      .setColor('#67e8f9');
+    this.bossHpBar.setFillStyle(0x67e8f9);
+
+    const ring = this.add
+      .circle(this.boss.x, this.boss.y, 32, 0x67e8f9, 0.45)
+      .setStrokeStyle(4, 0xffffff, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(15);
+
+    this.tweens.add({
+      targets: ring,
+      scale: 13,
+      alpha: 0,
+      duration: 650,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+
+    // 가운데 뚫린 눈 구멍에 창백한 시안 안광 코어 점화
+    if (this.bossEyeParticles) this.bossEyeParticles.destroy();
+    if (this.bossEyeCore) this.bossEyeCore.destroy();
+
+    this.bossEyeCore = this.add
+      .circle(this.boss.x, this.boss.y, 5, 0xffffff, 1)
+      .setStrokeStyle(2.5, 0x67e8f9, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(14);
+
+    this.bossEyeParticles = this.add
+      .particles(0, 0, 'px', {
+        color: [0xffffff, 0x67e8f9, 0xc4b5fd],
+        scale: { start: 2.2, end: 0 },
+        alpha: { start: 0.9, end: 0 },
+        speed: { min: 15, max: 50 },
+        angle: { min: 0, max: 360 },
+        lifespan: { min: 220, max: 420 },
+        frequency: 24,
+        blendMode: 'ADD',
+      })
+      .setDepth(13);
+
+    this.hudGuide
+      .setText('⚠️ [PHASE 2] The hollow mask opens its eye. Phantoms multiply!')
+      .setColor('#67e8f9');
+
+    this.time.delayedCall(850, () => {
+      if (this.boss && this.boss.active) {
+        this.boss.isAttacking = false;
+        this.boss.nextPatternTime = this.time.now + 350;
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // [패턴 1] 환영 교차 돌진 (P1: 본체+환영1 1회 / P2: 본체+환영2 2연속)
+  // --------------------------------------------------------------------------
+  oukPattern1_PhantomDash(isP2, rem) {
+    if (!this.boss || !this.boss.active || this.state.isGameOver) return;
+    if (rem <= 0) {
+      this.boss.setVelocity(0, 0);
+      this.boss.isAttacking = false;
+      return;
+    }
+
+    const totalCount = isP2 ? 3 : 2;
+    const baseAngle = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    const radius = 290;
+    const actors = [];
+    const warns = [];
+
+    // 본체 + 환영 배치
+    for (let i = 0; i < totalCount; i++) {
+      const a = baseAngle + (i * Math.PI * 2) / totalCount;
+      const sx = Phaser.Math.Clamp(this.player.x + Math.cos(a) * radius, 80, 1320);
+      const sy = Phaser.Math.Clamp(this.player.y + Math.sin(a) * radius, 80, 1320);
+      const aim = Phaser.Math.Angle.Between(sx, sy, this.player.x, this.player.y);
+
+      if (i === 0) {
+        this.boss.setPosition(sx, sy).setRotation(aim);
+        this.boss.isWindingUp = true; // 본체 전조 카운터 가능
+        actors.push({ sprite: this.boss, angle: aim, isReal: true });
+      } else {
+        const clone = this.add
+          .sprite(sx, sy, 'oukranos')
+          .setRotation(aim)
+          .setAlpha(0.65)
+          .setTint(0xc4b5fd)
+          .setDepth(11);
+        this.oukClones.push(clone);
+        actors.push({ sprite: clone, angle: aim, isReal: false });
+      }
+
+      const warn = this.add
+        .graphics()
+        .setDepth(4)
+        .lineStyle(24, i === 0 ? 0xffffff : 0x67e8f9, 0.25)
+        .lineBetween(sx, sy, sx + Math.cos(aim) * 480, sy + Math.sin(aim) * 480);
+      warns.push(warn);
+    }
+
+    const windup = isP2 ? 420 : 560;
+    this.time.delayedCall(windup, () => {
+      warns.forEach((w) => w.destroy());
+      if (!this.boss || !this.boss.active) return;
+
+      this.boss.isWindingUp = false;
+      this.cameras.main.shake(150, 0.015);
+      const dashSpd = isP2 ? 740 : 620;
+
+      actors.forEach(({ sprite, angle, isReal }) => {
+        if (isReal) {
+          sprite.setVelocity(Math.cos(angle) * dashSpd, Math.sin(angle) * dashSpd);
+        } else if (sprite.active) {
+          // 환영도 직선 돌진하며 경로상 플레이어에게 피해
+          const tx = sprite.x + Math.cos(angle) * 480;
+          const ty = sprite.y + Math.sin(angle) * 480;
+          let hitPlayer = false;
+          this.tweens.add({
+            targets: sprite,
+            x: tx,
+            y: ty,
+            alpha: 0,
+            duration: 380,
+            onUpdate: () => {
+              if (!hitPlayer && sprite.active && this.player && this.player.active) {
+                if (Phaser.Math.Distance.Between(sprite.x, sprite.y, this.player.x, this.player.y) <= 32) {
+                  hitPlayer = true;
+                  this.takeDamage(isP2 ? 20 : 15);
+                }
+              }
+            },
+            onComplete: () => sprite.destroy(),
+          });
+        }
+      });
+
+      this.time.delayedCall(400, () => {
+        if (!this.boss || !this.boss.active) return;
+        this.boss.setVelocity(0, 0);
+        this.time.delayedCall(120, () => this.oukPattern1_PhantomDash(isP2, rem - 1));
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // [패턴 2] 거울상 포위 사격 (P1: 3체 3갈래 / P2: 4체 5갈래 2연사)
+  // --------------------------------------------------------------------------
+  oukPattern2_MirageRing(isP2) {
+    if (!this.boss || !this.boss.active) return;
+
+    const count = isP2 ? 4 : 3;
+    const radius = 260;
+    const startAngle = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    const ringActors = [];
+
+    for (let i = 0; i < count; i++) {
+      const a = startAngle + (i * Math.PI * 2) / count;
+      const sx = Phaser.Math.Clamp(this.player.x + Math.cos(a) * radius, 80, 1320);
+      const sy = Phaser.Math.Clamp(this.player.y + Math.sin(a) * radius, 80, 1320);
+      const aim = Phaser.Math.Angle.Between(sx, sy, this.player.x, this.player.y);
+
+      if (i === 0) {
+        this.boss.setPosition(sx, sy).setRotation(aim);
+        ringActors.push(this.boss);
+      } else {
+        const clone = this.add
+          .sprite(sx, sy, 'oukranos')
+          .setRotation(aim)
+          .setAlpha(0.7)
+          .setTint(0xe0f2fe)
+          .setDepth(11);
+        this.oukClones.push(clone);
+        ringActors.push(clone);
+      }
+    }
+
+    const waves = isP2 ? 2 : 1;
+    const spreads = isP2 ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.24, 0, 0.24];
+
+    for (let w = 0; w < waves; w++) {
+      this.time.delayedCall(480 + w * 480, () => {
+        if (!this.boss || !this.boss.active || this.state.isGameOver) return;
+        this.cameras.main.shake(100, 0.01);
+
+        ringActors.forEach((actor) => {
+          if (!actor || !actor.active) return;
+          const aim = Phaser.Math.Angle.Between(actor.x, actor.y, this.player.x, this.player.y);
+          actor.setRotation(aim);
+          spreads.forEach((off) => {
+            this.fireDreamBolt(actor.x, actor.y, aim + off, isP2 ? 360 : 300);
+          });
+        });
+      });
+    }
+
+    this.time.delayedCall(480 + waves * 480 + 250, () => {
+      ringActors.forEach((actor, idx) => {
+        if (idx > 0 && actor && actor.active) {
+          this.tweens.add({
+            targets: actor,
+            alpha: 0,
+            scale: 1.2,
+            duration: 200,
+            onComplete: () => actor.destroy(),
+          });
+        }
+      });
+      if (this.boss && this.boss.active) this.boss.isAttacking = false;
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // [패턴 3] 잔상 궤적 저격 (P1: 3회 점멸 동시 저격 / P2: 5회 점멸 연쇄 저격)
+  // --------------------------------------------------------------------------
+  oukPattern3_AfterimageBarrage(isP2) {
+    if (!this.boss || !this.boss.active) return;
+
+    const blinkCount = isP2 ? 5 : 3;
+    const blinkDelay = isP2 ? 170 : 230;
+    const afterimages = [];
+
+    for (let i = 0; i < blinkCount; i++) {
+      this.time.delayedCall(i * blinkDelay, () => {
+        if (!this.boss || !this.boss.active || this.state.isGameOver) return;
+
+        // 이전 위치에 빛나는 잔상 남기기
+        const img = this.add
+          .sprite(this.boss.x, this.boss.y, 'oukranos')
+          .setAlpha(0.55)
+          .setTint(0x67e8f9)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(11);
+        this.oukClones.push(img);
+        afterimages.push(img);
+
+        // 플레이어 주변 새 위치로 순간이동
+        const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
+        const nx = Phaser.Math.Clamp(this.player.x + Math.cos(a) * 280, 80, 1320);
+        const ny = Phaser.Math.Clamp(this.player.y + Math.sin(a) * 280, 80, 1320);
+        this.boss.setPosition(nx, ny);
+        this.boss.setRotation(Phaser.Math.Angle.Between(nx, ny, this.player.x, this.player.y));
+      });
+    }
+
+    // 점멸 완료 후 잔상 일제(P1) 또는 연쇄(P2) 저격
+    const fireStart = blinkCount * blinkDelay + 180;
+    this.time.delayedCall(fireStart, () => {
+      if (!this.boss || !this.boss.active || this.state.isGameOver) return;
+
+      afterimages.forEach((img, idx) => {
+        const stagger = isP2 ? idx * 110 : 0;
+        this.time.delayedCall(stagger, () => {
+          if (!img || !img.active || this.state.isGameOver) return;
+
+          const aim = Phaser.Math.Angle.Between(img.x, img.y, this.player.x, this.player.y);
+          img.setRotation(aim);
+
+          const laser = this.add
+            .graphics()
+            .setDepth(4)
+            .lineStyle(2, 0x67e8f9, 0.8)
+            .lineBetween(img.x, img.y, img.x + Math.cos(aim) * 650, img.y + Math.sin(aim) * 650);
+
+          this.time.delayedCall(380, () => {
+            laser.destroy();
+            if (!img || !img.active || this.state.isGameOver) return;
+            this.fireDreamBolt(img.x, img.y, aim, isP2 ? 560 : 480, 1.35);
+            img.destroy();
+          });
+        });
+      });
+
+      this.time.delayedCall((isP2 ? blinkCount * 110 : 0) + 520, () => {
+        if (this.boss && this.boss.active) this.boss.isAttacking = false;
+      });
+    });
+  }
+
   handleEnemiesAI() {
     this.enemies.getChildren().forEach((e) => {
       if (!e.active || e.isKnockedBack) return;
@@ -6766,6 +7533,9 @@ class MainScene extends Phaser.Scene {
     if (this.state.slashes > 0 && this.state.form === 'MORTAL CULTIST') {
       this.hudPacifist.setColor('#64748b');
     }
+
+    if (this.state.isTrueMortal) this.recordGrimoireUnlock('TRUE_MORTAL');
+    else if (this.state.form !== 'MORTAL CULTIST') this.recordGrimoireUnlock(this.state.form);
   }
 
   applyAreaDamage(x, y, radius, angle, damage) {
@@ -6805,7 +7575,12 @@ class MainScene extends Phaser.Scene {
     if (!this.boss) return;
     const bx = this.boss.x;
     const by = this.boss.y;
-    const wasGreatDeepOne = this.boss.isGreatDeepOne; // ★ 2막 보스 여부 확인!
+    const wasAct2Boss = this.boss.isGreatDeepOne || this.boss.isOukranos;
+
+    if (this.oukClones) {
+      this.oukClones.forEach((c) => { if (c && c.active) c.destroy(); });
+      this.oukClones = [];
+    }
 
     // 1. 보스 엔티티 및 잔여 투사체 즉시 소거
     this.boss.destroy();
@@ -6831,7 +7606,7 @@ class MainScene extends Phaser.Scene {
     this.bloodEmitter.explode(140, bx, by);
 
     // ★ 200킬 최종 보스(그레이트 딥 원) 처치 시: 슬로우 모션 도파민 후 최종 엔딩 시퀀스 돌입!
-    if (wasGreatDeepOne) {
+    if (wasAct2Boss) {
       this.state.isBossSpawned = false;
       this.state.kills++;
       this.updateHUD();
@@ -7173,6 +7948,36 @@ class MainScene extends Phaser.Scene {
       localStorage.setItem('culturist_act2_cleared', 'true');
     }
 
+    if (this.state.isTaintedAct2 && isFirstTaintedClear) {
+      const keyHint = this.add
+        .text(
+          cx,
+          cy + 125,
+          '“You have claimed the Silver Key. The Abyssal Gate now shines in gold...”',
+          {
+            fontFamily: 'Georgia, serif',
+            fontSize: '15px',
+            color: '#fde047',
+            fontStyle: 'italic',
+            stroke: '#000000',
+            strokeThickness: 4,
+            shadow: { offsetX: 0, offsetY: 0, color: '#ca8a04', blur: 12, fill: true },
+          }
+        )
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setDepth(302)
+        .setAlpha(0);
+
+      this.tweens.add({
+        targets: keyHint,
+        alpha: 1,
+        delay: 1400,
+        duration: 800,
+        ease: 'Cubic.easeOut',
+      });
+    }
+
     // ★ 1회차 일반 Act 2 클리어 시(또는 Tainted 미진입 클리어 시) 해금 힌트 표시
     if (isFirstClear && !this.state.isTaintedAct2) {
       const hintText = this.add
@@ -7253,8 +8058,9 @@ class MainScene extends Phaser.Scene {
     if (this.projectiles) this.projectiles.clear(true, true);
     if (this.bloodOrbs) this.bloodOrbs.clear(true, true);
 
-    // 2. 일반 Act 2 포탈 생성 (보스 처치 위치 또는 중앙)
-    const hasTrueKey = localStorage.getItem('culturist_tainted_cleared') === 'true';
+    const hasTrueKey =
+      GAME_CONFIG.DEBUG_UNLOCK_TRUE_KEY ||
+      localStorage.getItem('culturist_tainted_cleared') === 'true';
 
     const portalOuter = this.add
       .circle(bx, by, 44, hasTrueKey ? 0x1a0b04 : 0x090414, 0.9)
@@ -7327,16 +8133,18 @@ class MainScene extends Phaser.Scene {
         if (Phaser.Math.Distance.Between(this.player.x, this.player.y, bx, by) <= 45) {
           entered = true;
           this.state.isTaintedAct2 = false;
+          this.state.isTrueRlyeh = hasTrueKey; // ★ 은열쇠 보유 시 진엔딩 맵 플래그 ON
           allPortalTimers.forEach((t) => t.remove());
 
           this.player.setVelocity(0, 0);
           this.physics.world.pause();
           this.cameras.main.shake(700, 0.025);
-          this.cameras.main.fade(700, 2, 6, 23);
+          // 황금 루트면 어두운 금빛(26, 18, 4)으로 페이드
+          this.cameras.main.fade(700, hasTrueKey ? 26 : 2, hasTrueKey ? 18 : 6, hasTrueKey ? 4 : 23);
 
           this.time.delayedCall(750, () => {
             cleanupPortals();
-            this.buildAct2MythosWorld(false);
+            this.buildAct2MythosWorld(hasTrueKey ? 'TRUE_RLYEH' : 'NORMAL');
           });
         }
       },
@@ -7407,6 +8215,7 @@ class MainScene extends Phaser.Scene {
           if (Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty) <= 45) {
             entered = true;
             this.state.isTaintedAct2 = true;
+            this.state.isTrueRlyeh = false; // ★ 1. 진엔딩 플래그는 확실히 꺼두기
             allPortalTimers.forEach((t) => t.remove());
 
             // 입장 패널티: 최대 체력 절반 삭감 (최소 40 보장)
@@ -7421,7 +8230,7 @@ class MainScene extends Phaser.Scene {
 
             this.time.delayedCall(750, () => {
               cleanupPortals();
-              this.buildAct2MythosWorld(true);
+              this.buildAct2MythosWorld('DREAMLANDS'); // ★ 2. 기존 true -> 'DREAMLANDS'로 변경
             });
           }
         },
@@ -7434,12 +8243,19 @@ class MainScene extends Phaser.Scene {
       .setColor('#6ee7b7');
   }
 
-  buildAct2MythosWorld(isTainted = false) {
+  buildAct2MythosWorld(mode = 'NORMAL') {
+    const isTainted = mode === 'DREAMLANDS';
+    const isTrue = mode === 'TRUE_RLYEH';
+
     this.state.isAct2 = true;
     this.state.isAct2Waiting = false;
 
     if (this.bloodEmitter) {
-      this.bloodEmitter.setParticleTint(isTainted ? [0xa855f7, 0xd8b4fe, 0x6b21a8] : 0xdc2626);
+      this.bloodEmitter.setParticleTint(
+        isTrue ? [0xfacc15, 0xfef08a, 0xdc2626] :
+        isTainted ? [0xa855f7, 0xd8b4fe, 0x6b21a8] :
+        0xdc2626
+      );
     }
 
     if (this.act1BgGfx) {
@@ -7456,22 +8272,9 @@ class MainScene extends Phaser.Scene {
     const cx = worldW / 2;
     const cy = worldH / 2;
 
-    // ★ 루트별 컬러 팔레트 세팅 (사후 황무지 vs 심해 르뤼에)
-    const pal = isTainted
-      ? {
-        bgHex: '#2c283b',      // 채도를 살짝 뺀 차분한 달빛 대리석
-        bgNum: 0x2c283b,
-        slab: 0x3f3954,        // 은은한 석판
-        crack: 0x524b6e,       // 틈새
-        center: 0xcbd5e1,      // 노란색 제거 -> 창백한 은빛 마법진
-        pillarBg: 0x363147,
-        rune: 0xe2e8f0,        // 순백/은빛 룬
-        particles: [0xffffff, 0xe2e8f0, 0xc4b5fd], // 하얀 성운 + 연보라만 유지
-        title: 'ACT II [DREAMLANDS] : Unknown Kadath\nTHE DREAMLANDS',
-        titleColor: '#e2e8f0',
-        guide: '[THE DREAMLANDS] Half your vitality remains in the waking world. Survive for Gamma Awakening.',
-      }
-      : {
+    // ★ 3가지 루트별 컬러 팔레트
+    const PALETTES = {
+      NORMAL: {
         bgHex: '#03090a',
         bgNum: 0x03090a,
         slab: 0x0b211d,
@@ -7483,8 +8286,37 @@ class MainScene extends Phaser.Scene {
         title: 'ACT II : The Sunken Ancient City\nSUNKEN R’LYEH',
         titleColor: '#6ee7b7',
         guide: '🌌 [ACT II] You have left the Chamber of Ritual and stepped into the domain of the Elder Gods.',
-      };
+      },
+      DREAMLANDS: {
+        bgHex: '#2c283b',
+        bgNum: 0x2c283b,
+        slab: 0x3f3954,
+        crack: 0x524b6e,
+        center: 0xcbd5e1,
+        pillarBg: 0x363147,
+        rune: 0xe2e8f0,
+        particles: [0xffffff, 0xe2e8f0, 0xc4b5fd],
+        title: 'ACT II [DREAMLANDS] : Unknown Kadath\nTHE DREAMLANDS',
+        titleColor: '#e2e8f0',
+        guide: '[THE DREAMLANDS] Half your vitality remains in the waking world. Survive for Gamma Awakening.',
+      },
+      TRUE_RLYEH: {
+        bgHex: '#171106',      // 칠흑 섞인 고대 황금 대리석 바닥
+        bgNum: 0x171106,
+        slab: 0x33250c,        // 묵직한 황금 석판 테두리
+        crack: 0x5c4214,       // 빛이 새어 나오는 균열
+        center: 0xd97706,      // 중앙 황금 마법진
+        pillarBg: 0x211808,
+        rune: 0xfacc15,        // 타오르는 순금 룬
+        particles: [0xfef08a, 0xfacc15, 0xffffff], // 금빛 성광 입자
+        title: 'TRUE ACT II : The Unsealed Sanctum\nGOLDEN R’LYEH',
+        titleColor: '#fde047',
+        guide: '👑 [TRUE R’LYEH] The Silver Key has unsealed the true sanctum. Face the final judgment.',
+      },
+    };
 
+    const pal = PALETTES[mode] || PALETTES.NORMAL;
+      
     this.act2BgGfx = this.add.graphics().setDepth(-10);
     this.cameras.main.setBackgroundColor(pal.bgHex);
     this.act2BgGfx.fillStyle(pal.bgNum, 1).fillRect(0, 0, worldW, worldH);
