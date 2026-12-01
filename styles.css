@@ -13,6 +13,12 @@ body {
 }
 
 #game-container {
+  /* 화면 높이의 92%를 기준으로 4:3 비율 유지, 가로가 좁은 창에선 가로 95% 상한 */
+  height: 92vh;
+  width: calc(92vh * (4 / 3));
+  max-width: 95vw;
+  max-height: calc(95vw * (3 / 4));
+
   box-shadow: 0 0 50px rgba(180, 0, 30, 0.25);
   border: 1px solid #2a151d;
 }
