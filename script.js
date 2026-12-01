@@ -3,7 +3,7 @@
 // ============================================================================
 const GAME_CONFIG = {
   DEBUG_UNLOCK_TAINTED: true,
-  DEBUG_UNLOCK_TRUE_KEY: true,
+  DEBUG_UNLOCK_TRUE_KEY: false,
   PLAYER: {
     SPEED: 190,
     DAGGER_RANGE: 62,
