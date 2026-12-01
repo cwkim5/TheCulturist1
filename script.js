@@ -462,9 +462,9 @@ class MainScene extends Phaser.Scene {
       isTrueMortal: false, // ★ 트루 오리지널 하드코어 분기 진입 여부
       dashesUsed: 0, // ★ 대시 사용 횟수
       parriesAttempted: 0, // ★ 패링 시도 횟수
-      lastCthulhuSpitTime = 0,
-      slashCombo = 0,
-      lastSlashTime = 0,
+      lastCthulhuSpitTime: 0,
+      slashCombo: 0,
+      lastSlashTime: 0,
     };
 
     this.state.isExAwakened = false;
