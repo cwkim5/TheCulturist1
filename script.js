@@ -456,11 +456,15 @@ class MainScene extends Phaser.Scene {
       comboStep: 0,
       comboTimer: null,
       nyarlaCombo: 0,
+      nyarlaShrineSpawned: false,
       isChaos: false,
       hasTakenDamage: false, // ★ 노히트(무피격) 체크용 플래그
       isTrueMortal: false, // ★ 트루 오리지널 하드코어 분기 진입 여부
       dashesUsed: 0, // ★ 대시 사용 횟수
       parriesAttempted: 0, // ★ 패링 시도 횟수
+      lastCthulhuSpitTime = 0,
+      slashCombo = 0,
+      lastSlashTime = 0,
     };
 
     this.state.isExAwakened = false;
@@ -1113,8 +1117,8 @@ class MainScene extends Phaser.Scene {
   }
 
   spawnNyarlathotepShrine() {
-    if (this.nyarlaShrineSpawned || this.state.form !== 'MORTAL CULTIST') return;
-    this.nyarlaShrineSpawned = true;
+    if (this.state.nyarlaShrineSpawned || this.state.form !== 'MORTAL CULTIST') return;
+    this.state.nyarlaShrineSpawned = true;
 
     const cx = 700;
     const cy = 700;
