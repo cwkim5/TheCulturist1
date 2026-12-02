@@ -1266,7 +1266,7 @@ class MainScene extends Phaser.Scene {
 
     if (this.hudGuide) {
       this.hudGuide
-        .setText('👁️ [HIDDEN ALTAR] A purple shrine of Nyarlathotep has risen at the center.')
+        .setText('[HIDDEN ALTAR] A purple shrine of Nyarlathotep has risen at the center.')
         .setColor('#e879f9');
     }
   }
@@ -2971,19 +2971,19 @@ class MainScene extends Phaser.Scene {
         this.cameras.main.flash(750, 250, 204, 21); // 황금빛 성광 플래시
         this.cameras.main.shake(600, 0.03);
         this.hudGuide
-          .setText(`⚖️ [The Judgement] Wield the holy greatsword of reckoning! (DAMAGE x${st.gammaMult})`)
+          .setText(`[The Judgement] Wield the holy greatsword of reckoning! (DAMAGE x${st.gammaMult})`)
           .setColor('#facc15');
       } else if (form === 'HASTUR') {
         this.cameras.main.flash(750, 250, 204, 21);
         this.cameras.main.shake(600, 0.03);
         this.hudGuide
-          .setText(`⚡ [γ: Hastur] Auto-whip ceased. Every cast calls down full-charge lightning upon all nearby foes! (DAMAGE x${st.gammaMult})`)
+          .setText(`[γ: Hastur] Auto-whip ceased. Every cast calls down full-charge lightning upon all nearby foes! (DAMAGE x${st.gammaMult})`)
           .setColor('#fde047');
       } else {
         this.cameras.main.flash(750, 220, 38, 38);
         this.cameras.main.shake(700, 0.035);
         this.hudGuide
-          .setText(`⚠️ [γ-Awakening: Tainted Madness] Ruinous power unleashed! (DAMAGE x${st.gammaMult})`)
+          .setText(`[γ-Awakening: Tainted Madness] Ruinous power unleashed! (DAMAGE x${st.gammaMult})`)
           .setColor('#f43f5e');
       }
 
@@ -4532,7 +4532,7 @@ class MainScene extends Phaser.Scene {
     for (let i = 0; i < 3; i++) this.spawnCrusader();
 
     this.hudGuide
-      .setText('⚠️ [Inquisition Reinforcements] Enemy movement speed and spawn rate increased!')
+      .setText('[Inquisition Reinforcements] Enemy movement speed and spawn rate increased!')
       .setColor('#f43f5e');
   }
 
@@ -4651,7 +4651,7 @@ class MainScene extends Phaser.Scene {
     this.spawnVoidCaller();
 
     this.hudGuide
-      .setText('🟣 [Void Erosion] The abyss turns purple. Enemies berserk!')
+      .setText('[Void Erosion] The abyss turns purple. Enemies berserk!')
       .setColor('#d8b4f8');
   }
 
@@ -5697,7 +5697,7 @@ class MainScene extends Phaser.Scene {
     this.cameras.main.flash(500, 254, 240, 138);
     this.cameras.main.shake(450, 0.02);
     this.hudGuide
-      .setText('🌙 [MID-BOSS] Warden of Kadath descends! Defeat it to claim Gamma Awakening.')
+      .setText('[MID-BOSS] Warden of Kadath descends! Defeat it to claim Gamma Awakening.')
       .setColor('#fef08a');
 
     // 2. 중간 보스 생성 (맵 중앙 기준 플레이어 반대편 또는 상단)
@@ -5729,7 +5729,7 @@ class MainScene extends Phaser.Scene {
     if (this.voidCallerTimer) this.voidCallerTimer.delay = 2000; // 문비스트 스폰 가속
 
     this.hudGuide
-      .setText('⚡ [GAMMA AWAKENED] The Dreamlands tremble! Enemies grow fiercer until 200 kills.')
+      .setText('[GAMMA AWAKENED] The Dreamlands tremble! Enemies grow fiercer until 200 kills.')
       .setColor('#f43f5e');
   }
 
@@ -6019,7 +6019,7 @@ class MainScene extends Phaser.Scene {
     });
 
     this.hudGuide
-      .setText('🌊 [THE GREAT DEEP ONE HAS AWAKENED!]')
+      .setText('[THE GREAT DEEP ONE HAS AWAKENED!]')
       .setColor('#34d399');
   }
 
@@ -6163,7 +6163,7 @@ class MainScene extends Phaser.Scene {
       .setDepth(13);
 
     this.hudGuide
-      .setText('⚠️ [PHASE 2] Abyssal eyes flare from beneath the ancient helm!')
+      .setText('[PHASE 2] Abyssal eyes flare from beneath the ancient helm!')
       .setColor('#e879f9');
 
     this.time.delayedCall(900, () => {
@@ -6923,7 +6923,7 @@ class MainScene extends Phaser.Scene {
     });
 
     this.hudGuide
-      .setText('👁️ [OUKRANOS] The faceless phantom of the Dreamlands descends!')
+      .setText('[OUKRANOS] The faceless phantom of the Dreamlands descends!')
       .setColor('#e2e8f0');
   }
 
@@ -7057,7 +7057,7 @@ class MainScene extends Phaser.Scene {
       .setDepth(13);
 
     this.hudGuide
-      .setText('⚠️ [PHASE 2] The hollow mask opens its eye. Phantoms multiply!')
+      .setText('[PHASE 2] The hollow mask opens its eye. Phantoms multiply!')
       .setColor('#67e8f9');
 
     this.time.delayedCall(850, () => {
@@ -8239,7 +8239,7 @@ class MainScene extends Phaser.Scene {
     }
 
     this.hudGuide
-      .setText('🌌 A dimensional rift has opened. Step into the Abyssal Gate.')
+      .setText('A dimensional rift has opened. Step into the Abyssal Gate.')
       .setColor('#6ee7b7');
   }
 
