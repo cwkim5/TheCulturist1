@@ -3,7 +3,7 @@
 // ============================================================================
 const GAME_CONFIG = {
   DEBUG_UNLOCK_TAINTED: true,
-  DEBUG_UNLOCK_TRUE_KEY: false,
+  DEBUG_UNLOCK_TRUE_KEY: true,
   PLAYER: {
     SPEED: 190,
     DAGGER_RANGE: 62,
@@ -568,6 +568,9 @@ class MainScene extends Phaser.Scene {
       lastSlashTime: 0,
       isTaintedAct2: false,
       isTrueRlyeh: false, // ★ 진엔딩 루트(황금 르뤼에) 진입 여부
+      cthulhuCharge: 0,         // 0 ~ 100 (버스트 타격 시 충전)
+      cthulhuMegaReady: false,  // 100 도달 시 대형 홀드 레이저 활성화
+      isCthulhuBeaming: false,  // 현재 레이저 발사 중 여부 (이속 보정용)
     };
 
     this.state.isExAwakened = false;
@@ -643,13 +646,15 @@ class MainScene extends Phaser.Scene {
     this.bloodDecalGfx = this.add.graphics().setDepth(1);
     this.tentacleGfx = this.add.graphics().setDepth(9);
     this.chaosMarkGfx = this.add.graphics().setDepth(13); // ★ 니알라토텝 낙인 표시용 레이어
+    this.cthulhuLaserGfx = this.add
+      .graphics()
+      .setDepth(15)
+      .setBlendMode(Phaser.BlendModes.ADD);
 
     this.enemies = this.physics.add.group();
 
     // 투사체 설정
     this.projectiles = this.physics.add.group();
-
-    this.playerAuras = this.physics.add.group();
 
     this.cthulhuSpawns = this.physics.add.group();
     this.lastCthulhuSpitTime = 0;
@@ -660,28 +665,6 @@ class MainScene extends Phaser.Scene {
       (proj, enemy) => {
         if (!proj.active || !enemy.active || proj.isHitting) return;
         this.triggerCthulhuExplosion(proj);
-      },
-      null,
-      this
-    );
-
-    // 2. 검기와 적의 충돌 판정 (관통 로직)
-    this.physics.add.overlap(
-      this.playerAuras,
-      this.enemies,
-      (aura, enemy) => {
-        // 이미 이 검기에 맞은 적이거나, 적이 죽은 상태면 무시
-        if (!enemy.active || aura.hitTargets.has(enemy)) return;
-
-        // 타격 명단에 추가하고 데미지 부여 (검기 데미지는 65)
-        aura.hitTargets.add(enemy);
-        const knockbackAngle = Phaser.Math.Angle.Between(
-          aura.x,
-          aura.y,
-          enemy.x,
-          enemy.y
-        );
-        this.damageEnemy(enemy, 65, knockbackAngle, false);
       },
       null,
       this
@@ -1568,6 +1551,17 @@ class MainScene extends Phaser.Scene {
       this.pauseContainer.add([nameTxt, hintTxt]);
       return { item, nameTxt, hintTxt };
     });
+    // 패널 하단 유물(은열쇠) 구분선 및 상태 텍스트
+    const relicDivider = this.add
+      .line(400, 472, 0, 0, 560, 0, 0x334155, 0.7);
+
+    this.grimoireKeyText = this.add.text(120, 484, 'RELIC : ???', {
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      color: '#475569',
+    });
+
+    this.pauseContainer.add([relicDivider, this.grimoireKeyText]);
   }
 
   recordGrimoireUnlock(formKey) {
@@ -1591,6 +1585,20 @@ class MainScene extends Phaser.Scene {
         hintTxt.setText(item.hideHint ? '???' : item.hint).setColor('#64748b');
       }
     });
+    // 은열쇠(Outer Void 개방 조건) 상태 갱신
+    const hasTrueKey =
+      GAME_CONFIG.DEBUG_UNLOCK_TRUE_KEY ||
+      localStorage.getItem('culturist_tainted_cleared') === 'true';
+
+    if (hasTrueKey) {
+      this.grimoireKeyText
+        .setText('✦ RELIC : THE SILVER KEY  —  The Ultimate Gate opens to the south.')
+        .setColor('#c084fc');
+    } else {
+      this.grimoireKeyText
+        .setText('  RELIC : ???  —  Conquer the Dreamlands to claim the key.')
+        .setColor('#475569');
+    }
   }
 
   update(time) {
@@ -1607,6 +1615,7 @@ class MainScene extends Phaser.Scene {
     }
     this.renderDynamicTentacles(time);
     this.renderChaosMarks(time); // ★ 적들에게 쌓인 혼돈 낙인 실시간 렌더링
+    this.handleCthulhuMegaBeam(time);
 
     this.drawFormEyes();
 
@@ -1684,11 +1693,12 @@ class MainScene extends Phaser.Scene {
       const multiplier = speedMultipliers[this.state.form] || 1.0;
 
       const spd = GAME_CONFIG.PLAYER.SPEED * multiplier;
+      const finalSpd = this.state.isCthulhuBeaming ? spd * 0.65 : spd;
 
-      if (this.keys.A.isDown) vx = -spd;
-      else if (this.keys.D.isDown) vx = spd;
-      if (this.keys.W.isDown) vy = -spd;
-      else if (this.keys.S.isDown) vy = spd;
+      if (this.keys.A.isDown) vx = -finalSpd;
+      else if (this.keys.D.isDown) vx = finalSpd;
+      if (this.keys.W.isDown) vy = -finalSpd;
+      else if (this.keys.S.isDown) vy = finalSpd;
       if (vx !== 0 && vy !== 0) {
         vx *= 0.7071;
         vy *= 0.7071;
@@ -1730,7 +1740,6 @@ class MainScene extends Phaser.Scene {
   performDaggerSlash() {
     if (!this.state.canSlash || this.physics.world.isPaused) return;
     this.state.canSlash = false;
-
     this.state.slashes++;
     this.updateHUD();
 
@@ -2096,6 +2105,16 @@ class MainScene extends Phaser.Scene {
     this.time.delayedCall(520, () => {
       this.state.canSlash = true;
     });
+
+    if (this.state.form === 'CTHULHU' && this.state.awakeningPath === 'GAMMA') {
+      // 대형 레이저 준비 상태면 홀드 채널링(update)에 맡기고 즉시 반환
+      if (this.state.cthulhuMegaReady) {
+        this.state.canSlash = true;
+        return;
+      }
+      this.slashCthulhuGamma(angle);
+      return;
+    }
   }
 
   playCrescentSlash(angle, usesStandardHit) {
@@ -2979,7 +2998,14 @@ class MainScene extends Phaser.Scene {
         this.hudGuide
           .setText(`[γ: Hastur] Auto-whip ceased. Every cast calls down full-charge lightning upon all nearby foes! (DAMAGE x${st.gammaMult})`)
           .setColor('#fde047');
-      } else {
+      } else if (form === 'CTHULHU') {
+        this.cameras.main.flash(750, 94, 234, 212);
+        this.cameras.main.shake(600, 0.03);
+        this.hudGuide
+          .setText(`[γ: Cthulhu] Abyssal Death Laser unlocked! Charge with bursts, then HOLD L-Click to unleash the mega beam. (DAMAGE x${st.gammaMult})`)
+          .setColor('#5eead4');
+      }
+    } else {
         this.cameras.main.flash(750, 220, 38, 38);
         this.cameras.main.shake(700, 0.035);
         this.hudGuide
@@ -3640,6 +3666,238 @@ class MainScene extends Phaser.Scene {
 
     this.restoreFormTint();
     this.updateHUD();
+  }
+
+  // [헬퍼 1] 4중 레이어 데스레이저 렌더링 (중앙 순백 -> 청록 -> 심해 푸른빛 페이드)
+  drawCthulhuLaser(gfx, ox, oy, angle, length, scale = 1.0, alpha = 1.0) {
+    const ex = ox + Math.cos(angle) * length;
+    const ey = oy + Math.sin(angle) * length;
+
+    const layers = [
+      { w: 30 * scale, col: 0x0284c7, a: 0.22 * alpha }, // 최외곽 푸른빛 헤일로
+      { w: 18 * scale, col: 0x0d9488, a: 0.48 * alpha }, // 중간 청록 발광부
+      { w: 10 * scale, col: 0x5eead4, a: 0.80 * alpha }, // 내부 밝은 민트 경계
+      { w: 4.5 * scale, col: 0xffffff, a: 1.0 * alpha }, // 중앙 순백 코어
+    ];
+
+    layers.forEach((l) => {
+      gfx.lineStyle(l.w, l.col, l.a);
+      gfx.lineBetween(ox, oy, ex, ey);
+    });
+
+    // 발사구(Muzzle) 발광 코어
+    gfx.fillStyle(0x5eead4, 0.45 * alpha).fillCircle(ox, oy, 11 * scale);
+    gfx.fillStyle(0xffffff, 0.9 * alpha).fillCircle(ox, oy, 5 * scale);
+  }
+
+  // [헬퍼 2] 무한 사거리 직선 레이캐스트 타격 + 게이지 충전
+  hitEnemiesAlongLaser(ox, oy, angle, length, halfWidth, dmg, chargeGain = 0) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let hitCount = 0;
+
+    [...this.enemies.getChildren()].forEach((e) => {
+      if (!e || !e.active) return;
+
+      const vx = e.x - ox;
+      const vy = e.y - oy;
+      const proj = vx * dx + vy * dy;
+      if (proj < -12 || proj > length) return;
+
+      const perp = Math.abs(vx * -dy + vy * dx);
+      const enemyR = e.isBoss ? 28 : 16;
+
+      if (perp <= halfWidth + enemyR) {
+        hitCount++;
+        // 넉백 null -> 밀려나지 않고 레이저 위에서 갈려나가는 타격감
+        this.damageEnemy(e, dmg, null, e.isWindingUp);
+
+        // 피격 지점 청록/백색 분쇄 스파크
+        if (Math.random() < 0.6) {
+          const spark = this.add
+            .circle(
+              e.x + Phaser.Math.Between(-8, 8),
+              e.y + Phaser.Math.Between(-8, 8),
+              Phaser.Math.Between(3, 6),
+              Math.random() < 0.5 ? 0xffffff : 0x5eead4,
+              0.9
+            )
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(16);
+
+          this.tweens.add({
+            targets: spark,
+            scale: 2.0,
+            alpha: 0,
+            duration: 140,
+            onComplete: () => spark.destroy(),
+          });
+        }
+      }
+    });
+
+    // 버스트 적중 시 게이지 충전
+    if (hitCount > 0 && chargeGain > 0 && !this.state.cthulhuMegaReady) {
+      this.state.cthulhuCharge = Math.min(
+        100,
+        this.state.cthulhuCharge + hitCount * chargeGain
+      );
+
+      // 100% 도달 시 완료 신호 연출
+      if (this.state.cthulhuCharge >= 100) {
+        this.state.cthulhuMegaReady = true;
+        this.cameras.main.flash(180, 94, 234, 212);
+
+        const readyRing = this.add
+          .circle(this.player.x, this.player.y, 16, 0x5eead4, 0.45)
+          .setStrokeStyle(3, 0xffffff, 1)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(18);
+
+        this.tweens.add({
+          targets: readyRing,
+          scale: 5.5,
+          alpha: 0,
+          duration: 320,
+          ease: 'Cubic.easeOut',
+          onComplete: () => readyRing.destroy(),
+        });
+      }
+    }
+  }
+
+  // [일반 공격] 버스트형 데스레이저 (중앙 메인 1가닥 + 양옆 부채꼴 왕복 2가닥)
+  slashCthulhuGamma(initialAngle) {
+    this.state.isCthulhuBeaming = true;
+
+    const beamLen = 1150;
+    const duration = 520;
+    let lastTick = 0;
+
+    const burstGfx = this.add
+      .graphics()
+      .setDepth(15)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    this.cameras.main.shake(120, 0.008);
+
+    const tween = this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration,
+      ease: 'Linear',
+      onUpdate: (t) => {
+        // 대시 캔슬 또는 게임오버 시 즉시 중단
+        if (
+          !burstGfx.active ||
+          !this.player ||
+          !this.player.active ||
+          this.state.isDashing ||
+          this.state.isGameOver
+        ) {
+          t.stop();
+          burstGfx.destroy();
+          this.state.isCthulhuBeaming = false;
+          this.state.canSlash = true;
+          return;
+        }
+
+        const p = t.getValue();
+        const aim = this.getAimAngle();
+        const ox = this.player.x + Math.cos(aim) * 16;
+        const oy = this.player.y + Math.sin(aim) * 16;
+
+        // 끝부분 15%에서 부드럽게 가늘어지며 페이드 아웃
+        const fade = p > 0.85 ? (1 - p) / 0.15 : 1.0;
+
+        // 양옆 2가닥 부채꼴 왕복 각도 (6도 <-> 36도 사이를 2.5회 왕복)
+        const sideSpread = Phaser.Math.DegToRad(
+          6 + Math.abs(Math.sin(p * Math.PI * 2.5)) * 30
+        );
+
+        burstGfx.clear();
+        // 메인 빔 1가닥
+        this.drawCthulhuLaser(burstGfx, ox, oy, aim, beamLen, 0.95 * fade, fade);
+        // 서브 빔 2가닥 (대칭 왕복)
+        this.drawCthulhuLaser(burstGfx, ox, oy, aim - sideSpread, beamLen, 0.45 * fade, fade * 0.9);
+        this.drawCthulhuLaser(burstGfx, ox, oy, aim + sideSpread, beamLen, 0.45 * fade, fade * 0.9);
+
+        // 75ms 간격 분쇄 다단히트 (감마 배율 1.85x 별도 적용)
+        const now = this.time.now;
+        if (p <= 0.88 && now - lastTick >= 75) {
+          lastTick = now;
+          this.hitEnemiesAlongLaser(ox, oy, aim, beamLen, 14, 15, 4);
+          this.hitEnemiesAlongLaser(ox, oy, aim - sideSpread, beamLen, 8, 8, 2.5);
+          this.hitEnemiesAlongLaser(ox, oy, aim + sideSpread, beamLen, 8, 8, 2.5);
+        }
+      },
+      onComplete: () => {
+        if (burstGfx.active) burstGfx.destroy();
+        this.state.isCthulhuBeaming = false;
+        // 버스트 종료 후 짧은 후딜(220ms)
+        this.time.delayedCall(220, () => {
+          this.state.canSlash = true;
+        });
+      },
+    });
+  }
+
+  // [풀차지 전용] 홀드 채널링 대형 레이저 (게이지 소모에 따라 점점 가늘어짐)
+  handleCthulhuMegaBeam(time) {
+    if (!this.cthulhuLaserGfx) return;
+
+    const isGammaCthulhu =
+      this.state.form === 'CTHULHU' && this.state.awakeningPath === 'GAMMA';
+    const isHolding =
+      this.input.activePointer.leftButtonDown() &&
+      !this.state.isDashing &&
+      !this.state.isGameOver;
+
+    if (!isGammaCthulhu || !this.state.cthulhuMegaReady || !isHolding) {
+      this.cthulhuLaserGfx.clear();
+      if (this.state.cthulhuMegaReady) this.state.isCthulhuBeaming = false;
+      return;
+    }
+
+    this.state.isCthulhuBeaming = true;
+
+    // 약 2.2초 동안 100 -> 0 소모
+    const dt = this.game.loop.delta || 16.6;
+    this.state.cthulhuCharge = Math.max(0, this.state.cthulhuCharge - dt / 22);
+    const ratio = this.state.cthulhuCharge / 100;
+
+    // 굵기가 2.7배 대형 빔에서 0.45배까지 서서히 수축
+    const beamScale = 0.45 + ratio * 2.25;
+    const aim = this.getAimAngle();
+    const ox = this.player.x + Math.cos(aim) * 18;
+    const oy = this.player.y + Math.sin(aim) * 18;
+    const beamLen = 1200;
+
+    this.cthulhuLaserGfx.clear();
+    this.drawCthulhuLaser(this.cthulhuLaserGfx, ox, oy, aim, beamLen, beamScale, 1.0);
+
+    // 70ms 간격 대형 분쇄 다단히트 + 미세한 화면 진동
+    if (!this.lastMegaLaserTick || time - this.lastMegaLaserTick >= 70) {
+      this.lastMegaLaserTick = time;
+      this.cameras.main.shake(65, 0.005 + ratio * 0.006);
+      const hitHalfWidth = 14 * beamScale;
+      const tickDmg = Math.round(14 + ratio * 14); // 굵을수록 더 아픔 (28 -> 14)
+      this.hitEnemiesAlongLaser(ox, oy, aim, beamLen, hitHalfWidth, tickDmg, 0);
+    }
+
+    // 게이지 완전 소진 시 종료 및 일반 버스트로 복귀
+    if (this.state.cthulhuCharge <= 0) {
+      this.state.cthulhuCharge = 0;
+      this.state.cthulhuMegaReady = false;
+      this.state.isCthulhuBeaming = false;
+      this.cthulhuLaserGfx.clear();
+
+      // 소진 직후 0.25초 보호 딜레이 (손을 미처 못 떼도 오발 방지)
+      this.state.canSlash = false;
+      this.time.delayedCall(250, () => {
+        this.state.canSlash = true;
+      });
+    }
   }
 
   awakenCthugha() {
@@ -5011,6 +5269,43 @@ class MainScene extends Phaser.Scene {
     // 6. 크툴루 (CTHULHU) : 길이 고정 + 현재 발사되는 탄환 수만큼 촉수 개수 증가!
     // ========================================================================
     if (form === 'CTHULHU') {
+      const isGamma = this.state.awakeningPath === 'GAMMA';
+      const chargeRatio = isGamma ? (this.state.cthulhuCharge || 0) / 100 : 0;
+
+      // 감마 충전량에 따라 촉수 색상이 에메랄드(0x10b981) -> 순백(0xffffff)으로 점차 변화
+      let tentacleColor = 0x10b981;
+      if (isGamma && chargeRatio > 0) {
+        const fromCol = Phaser.Display.Color.ValueToColor(0x10b981);
+        const toCol = Phaser.Display.Color.ValueToColor(
+          this.state.cthulhuMegaReady ? 0xffffff : 0x5eead4
+        );
+        const lerped = Phaser.Display.Color.Interpolate.ColorWithColor(
+          fromCol,
+          toCol,
+          100,
+          Math.floor(chargeRatio * 100)
+        );
+        tentacleColor = Phaser.Display.Color.GetColor(lerped.r, lerped.g, lerped.b);
+
+        // 캐릭터 주변 충전 게이지 호(Arc) & 풀차지 시 맥동 오라
+        const pulse = this.state.cthulhuMegaReady
+          ? Math.sin(time * 0.015) * 3
+          : 0;
+        this.tentacleGfx.lineStyle(
+          this.state.cthulhuMegaReady ? 3 : 2,
+          this.state.cthulhuMegaReady ? 0xffffff : 0x5eead4,
+          this.state.cthulhuMegaReady ? 0.9 : 0.65
+        );
+        this.tentacleGfx.beginPath();
+        this.tentacleGfx.arc(
+          this.player.x,
+          this.player.y,
+          22 + pulse,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * chargeRatio
+        );
+        this.tentacleGfx.strokePath();
+      }
       // 평타 탄환 수 공식과 100% 동일하게 동기화 (기본 1발 + 25킬당 1발 + 알파 각성 시 2발, 최대 5발)
       const bonusShots = Math.floor(this.state.kills / 25);
       const currentBullets = Math.min(1 + bonusShots + (this.state.isExAwakened ? 2 : 0), 5);
@@ -7705,6 +8000,8 @@ class MainScene extends Phaser.Scene {
   triggerGameOver() {
     this.state.isGameOver = true;
     this.physics.world.isPaused = true;
+    if (this.cthulhuLaserGfx) this.cthulhuLaserGfx.clear();
+
     //this.time.paused = true;
     this.player.setTint(0x4a0008);
 
@@ -7942,8 +8239,10 @@ class MainScene extends Phaser.Scene {
     });
 
     const isFirstClear = localStorage.getItem('culturist_act2_cleared') !== 'true';
+    const isFirstTaintedClear = localStorage.getItem('culturist_tainted_cleared') !== 'true';
+
     if (this.state.isTaintedAct2) {
-      localStorage.setItem('culturist_tainted_cleared', 'true'); // ★ 은열쇠 획득 기록
+      localStorage.setItem('culturist_tainted_cleared', 'true');
     } else {
       localStorage.setItem('culturist_act2_cleared', 'true');
     }
@@ -7953,7 +8252,7 @@ class MainScene extends Phaser.Scene {
         .text(
           cx,
           cy + 125,
-          '“You have claimed the Silver Key. The Abyssal Gate now shines in gold...”',
+          'The Ultimate Gate to the Outer Void now opens to the south...',
           {
             fontFamily: 'Georgia, serif',
             fontSize: '15px',
@@ -8063,20 +8362,20 @@ class MainScene extends Phaser.Scene {
       localStorage.getItem('culturist_tainted_cleared') === 'true';
 
     const portalOuter = this.add
-      .circle(bx, by, 44, hasTrueKey ? 0x1a0b04 : 0x090414, 0.9)
-      .setStrokeStyle(3, hasTrueKey ? 0xfacc15 : 0x10b981, 0.95)
+      .circle(bx, by, 44, 0x090414, 0.9)
+      .setStrokeStyle(3, 0x10b981, 0.95)
       .setDepth(5);
 
     const portalInner = this.add
       .circle(bx, by, 28, 0x020617, 1)
-      .setStrokeStyle(2, hasTrueKey ? 0xff1e42 : 0x6ee7b7, 0.85)
+      .setStrokeStyle(2, 0x6ee7b7, 0.85)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(6);
 
     this.tweens.add({
       targets: [portalOuter, portalInner],
       scale: 1.08,
-      duration: hasTrueKey ? 450 : 900,
+      duration: 900,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
@@ -8084,7 +8383,7 @@ class MainScene extends Phaser.Scene {
 
     const portalParticles = this.add
       .particles(bx, by, 'px', {
-        color: hasTrueKey ? [0xfacc15, 0xff1e42, 0xffffff] : [0x10b981, 0x6ee7b7, 0xa855f7],
+        color: [0x10b981, 0x6ee7b7, 0xa855f7],
         scale: { start: 2.2, end: 0 },
         alpha: { start: 0.85, end: 0 },
         speed: { min: 15, max: 45 },
@@ -8096,20 +8395,16 @@ class MainScene extends Phaser.Scene {
       .setDepth(6);
 
     const portalLabel = this.add
-      .text(
-        bx,
-        by - 62,
-        hasTrueKey ? "[ Unsealed Gate : True R'lyeh ]" : '[ Abyssal Gate ]',
-        {
-          fontFamily: 'monospace',
-          fontSize: '13px',
-          color: hasTrueKey ? '#facc15' : '#6ee7b7',
-          stroke: '#000000',
-          strokeThickness: 4,
-        }
-      )
+      .text(bx, by - 62, '[ Abyssal Gate : Sunken R\'lyeh ]', {
+        fontFamily: 'monospace',
+        fontSize: '13px',
+        color: '#6ee7b7',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
       .setOrigin(0.5)
       .setDepth(20);
+
 
     // 3. 포탈 일괄 정리용 배열 및 헬퍼
     const allPortalObjs = [portalOuter, portalInner, portalParticles, portalLabel];
@@ -8121,6 +8416,9 @@ class MainScene extends Phaser.Scene {
       allPortalObjs.forEach((o) => {
         if (o && o.active) o.destroy();
       });
+      voidPortalElements.forEach((el) => {
+        if (el && el.destroy) el.destroy();
+      });
     };
 
     // 4. 일반 Act 2 포탈 진입 체크
@@ -8129,23 +8427,34 @@ class MainScene extends Phaser.Scene {
       loop: true,
       callback: () => {
         if (entered || !this.player || !this.player.active) return;
-
-        if (Phaser.Math.Distance.Between(this.player.x, this.player.y, bx, by) <= 45) {
+        // 1) 기존 르뤼에 포탈은 항상 NORMAL로 고정
+        if (Phaser.Math.Distance.Between(this.player.x, this.player.y, bx, by) < 42) {
           entered = true;
-          this.state.isTaintedAct2 = false;
-          this.state.isTrueRlyeh = hasTrueKey; // ★ 은열쇠 보유 시 진엔딩 맵 플래그 ON
           allPortalTimers.forEach((t) => t.remove());
-
-          this.player.setVelocity(0, 0);
           this.physics.world.pause();
-          this.cameras.main.shake(700, 0.025);
-          // 황금 루트면 어두운 금빛(26, 18, 4)으로 페이드
-          this.cameras.main.fade(700, hasTrueKey ? 26 : 2, hasTrueKey ? 18 : 6, hasTrueKey ? 4 : 23);
-
+          this.cameras.main.fadeOut(750, 2, 6, 23);
           this.time.delayedCall(750, () => {
             cleanupPortals();
-            this.buildAct2MythosWorld(hasTrueKey ? 'TRUE_RLYEH' : 'NORMAL');
+            this.buildAct2MythosWorld('NORMAL');
           });
+          return;
+        }
+
+        // 3) 남쪽 아우터 보이드 포탈 진입 판정 추가
+        if (
+          hasTrueKey &&
+          Phaser.Math.Distance.Between(this.player.x, this.player.y, vx, vy) < 42
+        ) {
+          entered = true;
+          allPortalTimers.forEach((t) => t.remove());
+          this.state.isTrueRlyeh = true; // 기존 진엔딩 플래그 유지 시
+          this.physics.world.pause();
+          this.cameras.main.fadeOut(850, 4, 2, 10);
+          this.time.delayedCall(850, () => {
+            cleanupPortals();
+            this.buildAct2MythosWorld('OUTER_VOID');
+          });
+          return;
         }
       },
     });
@@ -8241,20 +8550,107 @@ class MainScene extends Phaser.Scene {
     this.hudGuide
       .setText('A dimensional rift has opened. Step into the Abyssal Gate.')
       .setColor('#6ee7b7');
+
+
+  
+    let voidPortalElements = [];
+    let vx = bx;
+    let vy = Math.min(by + 170, this.physics.world.bounds.height - 120);
+
+    if (hasTrueKey) {
+      // 1) 바깥쪽 은은한 보랏빛 중력장 오라
+      const voidOuterAura = this.add
+        .circle(vx, vy, 54, 0x3b0764, 0.22)
+        .setStrokeStyle(1.5, 0x7e22ce, 0.45)
+        .setDepth(14);
+
+      // 2) 안쪽으로 빨려 들어가는 수축 링
+      const voidPulseRing = this.add
+        .circle(vx, vy, 48, 0x000000, 0)
+        .setStrokeStyle(2, 0xa855f7, 0.35)
+        .setDepth(15);
+
+      // 3) 사건의 지평선 (순수 흑색 코어 + 얇은 보랏빛 윤곽)
+      const voidCore = this.add
+        .circle(vx, vy, 30, 0x000000, 0.96)
+        .setStrokeStyle(2, 0x581c87, 0.85)
+        .setDepth(16);
+
+      // 4) 블랙홀 흡입 파티클 (검정 + 짙은 보라 + 알파값 적용)
+      const voidParticles = this.add
+        .particles(vx, vy, 'px', {
+          emitZone: {
+            type: 'edge',
+            source: new Phaser.Geom.Circle(0, 0, 62),
+            quantity: 24,
+          },
+          moveToX: 0,
+          moveToY: 0,
+          tint: [0x000000, 0x1e0536, 0x4c1d95, 0x9333ea],
+          scale: { start: 2.8, end: 0.4 },
+          alpha: { start: 0.55, end: 0.05 },
+          lifespan: { min: 700, max: 1200 },
+          frequency: 40,
+          blendMode: 'NORMAL',
+        })
+        .setDepth(15);
+
+      // 5) 포탈 라벨
+      const voidLabel = this.add
+        .text(vx, vy - 64, '[ Ultimate Gate : The Outer Void ]', {
+          fontFamily: 'monospace',
+          fontSize: '13px',
+          color: '#c084fc',
+          stroke: '#000000',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5)
+        .setDepth(20);
+
+      // 트윈 연출 (중력장 미세 호흡 + 수축 링)
+      this.tweens.add({
+        targets: voidOuterAura,
+        scale: 1.12,
+        alpha: 0.12,
+        duration: 1800,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+
+      this.tweens.add({
+        targets: voidPulseRing,
+        scale: 0.45,
+        alpha: 0,
+        duration: 1300,
+        repeat: -1,
+        ease: 'Cubic.easeIn',
+      });
+
+      voidPortalElements = [
+        voidOuterAura,
+        voidPulseRing,
+        voidCore,
+        voidParticles,
+        voidLabel,
+      ];
+    }
   }
 
   buildAct2MythosWorld(mode = 'NORMAL') {
     const isTainted = mode === 'DREAMLANDS';
-    const isTrue = mode === 'TRUE_RLYEH';
+    const isVoid = mode === 'OUTER_VOID';
 
     this.state.isAct2 = true;
     this.state.isAct2Waiting = false;
 
     if (this.bloodEmitter) {
       this.bloodEmitter.setParticleTint(
-        isTrue ? [0xfacc15, 0xfef08a, 0xdc2626] :
-        isTainted ? [0xa855f7, 0xd8b4fe, 0x6b21a8] :
-        0xdc2626
+        isVoid
+          ? [0xfacc15, 0xffffff, 0xa855f7]
+          : isTainted
+          ? [0xa855f7, 0xd8b4fe, 0x6b21a8]
+          : 0xdc2626
       );
     }
 
@@ -8272,7 +8668,6 @@ class MainScene extends Phaser.Scene {
     const cx = worldW / 2;
     const cy = worldH / 2;
 
-    // ★ 3가지 루트별 컬러 팔레트
     const PALETTES = {
       NORMAL: {
         bgHex: '#03090a',
@@ -8283,9 +8678,9 @@ class MainScene extends Phaser.Scene {
         pillarBg: 0x071714,
         rune: 0x10b981,
         particles: [0x10b981, 0x6ee7b7, 0xa855f7],
-        title: 'ACT II : The Sunken Ancient City\nSUNKEN R’LYEH',
+        title: "ACT II : The Sunken Ancient City\nSUNKEN R'LYEH",
         titleColor: '#6ee7b7',
-        guide: '🌌 [ACT II] You have left the Chamber of Ritual and stepped into the domain of the Elder Gods.',
+        guide: '[ACT II] You have left the Chamber of Ritual and stepped into the domain of the Elder Gods.',
       },
       DREAMLANDS: {
         bgHex: '#2c283b',
@@ -8300,98 +8695,165 @@ class MainScene extends Phaser.Scene {
         titleColor: '#e2e8f0',
         guide: '[THE DREAMLANDS] Half your vitality remains in the waking world. Survive for Gamma Awakening.',
       },
-      TRUE_RLYEH: {
-        bgHex: '#171106',      // 칠흑 섞인 고대 황금 대리석 바닥
-        bgNum: 0x171106,
-        slab: 0x33250c,        // 묵직한 황금 석판 테두리
-        crack: 0x5c4214,       // 빛이 새어 나오는 균열
-        center: 0xd97706,      // 중앙 황금 마법진
-        pillarBg: 0x211808,
-        rune: 0xfacc15,        // 타오르는 순금 룬
-        particles: [0xfef08a, 0xfacc15, 0xffffff], // 금빛 성광 입자
-        title: 'TRUE ACT II : The Unsealed Sanctum\nGOLDEN R’LYEH',
+      OUTER_VOID: {
+        bgHex: '#04020a',
+        bgNum: 0x04020a,
+        particles: [0xfef08a, 0xffffff, 0xc084fc, 0x38bdf8],
+        title: 'TRUE ACT II : The Nuclear Chaos\nTHE OUTER VOID',
         titleColor: '#fde047',
-        guide: '👑 [TRUE R’LYEH] The Silver Key has unsealed the true sanctum. Face the final judgment.',
+        guide: '[THE OUTER VOID] The Silver Key has opened the Ultimate Gate. Beyond time and space, the center awaits.',
       },
     };
 
     const pal = PALETTES[mode] || PALETTES.NORMAL;
-      
+
     this.act2BgGfx = this.add.graphics().setDepth(-10);
     this.cameras.main.setBackgroundColor(pal.bgHex);
     this.act2BgGfx.fillStyle(pal.bgNum, 1).fillRect(0, 0, worldW, worldH);
+    this.act2Runes = [];
 
-    // 석판 & 균열
-    this.act2BgGfx.lineStyle(2, pal.slab, 0.7);
-    for (let x = 0; x < worldW; x += 180) {
-      for (let y = 0; y < worldH; y += 180) {
-        const offsetX = ((y / 180) % 2) * 60;
-        this.act2BgGfx.strokeRect(x + offsetX, y, 172, 172);
-        if ((x + y) % 360 === 0) {
-          this.act2BgGfx.lineStyle(1, pal.crack, 0.55);
-          this.act2BgGfx.lineBetween(x + offsetX + 20, y + 20, x + offsetX + 150, y + 150);
-          this.act2BgGfx.lineStyle(2, pal.slab, 0.7);
+    if (isVoid) {
+      // ======================================================================
+      // [OUTER VOID 전용] 석판/기둥 제거 -> 심우주 성단 + 비유클리드 궤도 + 공허의 중심
+      // ======================================================================
+
+      // 1. 배경 심우주 별빛(Starfield) 무작위 배치
+      for (let i = 0; i < 240; i++) {
+        const sx = Phaser.Math.Between(20, worldW - 20);
+        const sy = Phaser.Math.Between(20, worldH - 20);
+        const r = Math.random() < 0.15 ? Phaser.Math.FloatBetween(1.5, 2.6) : Phaser.Math.FloatBetween(0.6, 1.3);
+        const col = Math.random() < 0.25 ? 0xfef08a : Math.random() < 0.5 ? 0xc4b5fd : 0xffffff;
+        this.act2BgGfx.fillStyle(col, Phaser.Math.FloatBetween(0.2, 0.75));
+        this.act2BgGfx.fillCircle(sx, sy, r);
+      }
+
+      // 2. 중앙 우주 심연(아자토스의 궁정) 거대 동심원 및 방사형 성좌선
+      this.act2BgGfx.lineStyle(1, 0x3b0764, 0.45);
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        this.act2BgGfx.lineBetween(
+          cx + Math.cos(a) * 140,
+          cy + Math.sin(a) * 140,
+          cx + Math.cos(a) * 680,
+          cy + Math.sin(a) * 680
+        );
+      }
+
+      // 엇갈린 비유클리드 궤도 타원
+      this.act2BgGfx.lineStyle(2, 0xd97706, 0.35);
+      this.act2BgGfx.strokeCircle(cx, cy, 460);
+      this.act2BgGfx.strokeCircle(cx, cy, 240);
+
+      this.act2BgGfx.lineStyle(1.5, 0xa855f7, 0.45);
+      this.act2BgGfx.strokeEllipse(cx, cy, 620, 220);
+      this.act2BgGfx.strokeEllipse(cx, cy, 220, 620);
+
+      // 중앙 블랙홀 코어 (은은한 황금빛 테두리)
+      this.act2BgGfx.fillStyle(0x000000, 0.9);
+      this.act2BgGfx.fillCircle(cx, cy, 95);
+      this.act2BgGfx.lineStyle(2.5, 0xfacc15, 0.55);
+      this.act2BgGfx.strokeCircle(cx, cy, 95);
+
+      // 3. 모놀리스 기둥 대신 궤도 위를 부유하는 6개의 '성운 특이점(Astral Nodes)'
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6;
+        const nx = cx + Math.cos(a) * 460;
+        const ny = cy + Math.sin(a) * 460;
+
+        const nodeAura = this.add
+          .circle(nx, ny, 22, 0x4c1d95, 0.25)
+          .setStrokeStyle(1.5, 0xfacc15, 0.5)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(-6);
+
+        const nodeCore = this.add
+          .circle(nx, ny, 5, 0xfef08a, 0.9)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(-5);
+
+        this.act2Runes.push(nodeAura, nodeCore);
+
+        this.tweens.add({
+          targets: [nodeAura, nodeCore],
+          scale: 1.5,
+          alpha: 0.2,
+          duration: Phaser.Math.Between(1600, 2600),
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    } else {
+      // ======================================================================
+      // [기존 NORMAL / DREAMLANDS] 석판 & 균열 & 모놀리스 기둥
+      // ======================================================================
+      this.act2BgGfx.lineStyle(2, pal.slab, 0.7);
+      for (let x = 0; x < worldW; x += 180) {
+        for (let y = 0; y < worldH; y += 180) {
+          const offsetX = ((y / 180) % 2) * 60;
+          this.act2BgGfx.strokeRect(x + offsetX, y, 172, 172);
+          if ((x + y) % 360 === 0) {
+            this.act2BgGfx.lineStyle(1, pal.crack, 0.55);
+            this.act2BgGfx.lineBetween(x + offsetX + 20, y + 20, x + offsetX + 150, y + 150);
+            this.act2BgGfx.lineStyle(2, pal.slab, 0.7);
+          }
         }
       }
+
+      this.act2BgGfx.lineStyle(3, pal.center, 0.65);
+      this.act2BgGfx.strokeCircle(cx, cy, 260);
+      this.act2BgGfx.strokeEllipse(cx, cy, 480, 190);
+      this.act2BgGfx.strokeEllipse(cx, cy, 80, 185);
+
+      const pillarSpots = [
+        { x: cx - 380, y: cy - 280 }, { x: cx + 380, y: cy - 280 },
+        { x: cx - 380, y: cy + 280 }, { x: cx + 380, y: cy + 280 },
+        { x: cx, y: cy - 420 }, { x: cx, y: cy + 420 },
+      ];
+
+      pillarSpots.forEach((spot) => {
+        this.act2BgGfx.fillStyle(pal.pillarBg, 0.9).fillCircle(spot.x, spot.y, 42);
+        this.act2BgGfx.lineStyle(2, pal.rune, 0.4).strokeCircle(spot.x, spot.y, 42);
+
+        const runeGlow = this.add
+          .circle(spot.x, spot.y, 8, pal.rune, 0.5)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(-5);
+        this.act2Runes.push(runeGlow);
+
+        this.tweens.add({
+          targets: runeGlow,
+          alpha: 0.15,
+          scale: 1.8,
+          duration: Phaser.Math.Between(1400, 2200),
+          yoyo: true,
+          repeat: -1,
+        });
+      });
     }
 
-    // 중앙 문양
-    this.act2BgGfx.lineStyle(3, pal.center, 0.65);
-    this.act2BgGfx.strokeCircle(cx, cy, 260);
-    this.act2BgGfx.strokeEllipse(cx, cy, 480, 190);
-    this.act2BgGfx.strokeEllipse(cx, cy, 80, 185);
-
-    // 모놀리스 기둥 & 룬 코어
-    const pillarSpots = [
-      { x: cx - 380, y: cy - 280 }, { x: cx + 380, y: cy - 280 },
-      { x: cx - 380, y: cy + 280 }, { x: cx + 380, y: cy + 280 },
-      { x: cx, y: cy - 420 }, { x: cx, y: cy + 420 },
-    ];
-
-    this.act2Runes = [];
-    pillarSpots.forEach((spot) => {
-      this.act2BgGfx.fillStyle(pal.pillarBg, 0.9).fillCircle(spot.x, spot.y, 42);
-      this.act2BgGfx.lineStyle(2, pal.rune, 0.4).strokeCircle(spot.x, spot.y, 42);
-
-      const runeGlow = this.add
-        .circle(spot.x, spot.y, 8, pal.rune, 0.5)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(-5);
-      this.act2Runes.push(runeGlow);
-
-      this.tweens.add({
-        targets: runeGlow,
-        alpha: 0.15,
-        scale: 1.8,
-        duration: Phaser.Math.Between(1400, 2200),
-        yoyo: true,
-        repeat: -1,
-      });
-    });
-
-    // 환경 파티클 (황무지는 바람에 날리는 재/불티, 심해는 위로 뜨는 포자)
+    // 환경 파티클 (Outer Void는 사방으로 유영하는 성운 입자)
     this.act2AmbientParticles = this.add
       .particles(0, 0, 'px', {
         x: { min: 0, max: worldW },
         y: { min: 0, max: worldH },
         color: pal.particles,
-        scale: { start: 2.0, end: 0 },
-        alpha: { start: 0.5, end: 0 },
-        speedX: isTainted ? { min: -18, max: 18 } : { min: -10, max: 10 },
-        speedY: isTainted ? { min: -22, max: 12 } : { min: -25, max: -8 },
+        scale: { start: isVoid ? 1.8 : 2.0, end: 0 },
+        alpha: { start: 0.55, end: 0 },
+        speedX: isVoid ? { min: -24, max: 24 } : isTainted ? { min: -18, max: 18 } : { min: -10, max: 10 },
+        speedY: isVoid ? { min: -24, max: 24 } : isTainted ? { min: -22, max: 12 } : { min: -25, max: -8 },
         lifespan: { min: 2500, max: 4500 },
-        frequency: 75,
+        frequency: isVoid ? 55 : 75,
         blendMode: 'ADD',
       })
       .setDepth(-2);
 
     this.player.setPosition(cx, cy);
     this.physics.world.resume();
-    this.cameras.main.fadeIn(1000, isTainted ? 13 : 2, isTainted ? 6 : 6, isTainted ? 24 : 23);
+    this.cameras.main.fadeIn(1000, isVoid ? 4 : isTainted ? 13 : 2, isVoid ? 2 : 6, isVoid ? 10 : isTainted ? 24 : 23);
 
     this.initAct2Loop();
 
-    // 챕터 타이틀 & 가이드
     const chapterTitle = this.add
       .text(this.cameras.main.centerX, this.cameras.main.centerY - 50, pal.title, {
         fontFamily: 'Georgia, serif',
@@ -8431,13 +8893,7 @@ class MainScene extends Phaser.Scene {
       worldPoint.x,
       worldPoint.y
     );
-
-
-
   }
-
-
-
 }
 
 
