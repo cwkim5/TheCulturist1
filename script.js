@@ -1765,8 +1765,13 @@ class MainScene extends Phaser.Scene {
       return;
     }
 
-    if (this.state.form === 'HASTUR' && this.state.awakeningPath === 'GAMMA') {
-      this.slashHasturGamma(angle);
+    if (this.state.form === 'CTHULHU' && this.state.awakeningPath === 'GAMMA') {
+      // 대형 레이저 준비 상태면 홀드 채널링(update)에 맡기고 즉시 반환
+      if (this.state.cthulhuMegaReady) {
+        this.state.canSlash = true;
+        return;
+      }
+      this.slashCthulhuGamma(angle);
       return;
     }
 
@@ -2105,16 +2110,6 @@ class MainScene extends Phaser.Scene {
     this.time.delayedCall(520, () => {
       this.state.canSlash = true;
     });
-
-    if (this.state.form === 'CTHULHU' && this.state.awakeningPath === 'GAMMA') {
-      // 대형 레이저 준비 상태면 홀드 채널링(update)에 맡기고 즉시 반환
-      if (this.state.cthulhuMegaReady) {
-        this.state.canSlash = true;
-        return;
-      }
-      this.slashCthulhuGamma(angle);
-      return;
-    }
   }
 
   playCrescentSlash(angle, usesStandardHit) {
@@ -2998,14 +2993,16 @@ class MainScene extends Phaser.Scene {
         this.hudGuide
           .setText(`[γ: Hastur] Auto-whip ceased. Every cast calls down full-charge lightning upon all nearby foes! (DAMAGE x${st.gammaMult})`)
           .setColor('#fde047');
-      } else if (form === 'CTHULHU') {
+          
+        } else if (form === 'CTHULHU') {
         this.cameras.main.flash(750, 94, 234, 212);
         this.cameras.main.shake(600, 0.03);
         this.hudGuide
           .setText(`[γ: Cthulhu] Abyssal Death Laser unlocked! Charge with bursts, then HOLD L-Click to unleash the mega beam. (DAMAGE x${st.gammaMult})`)
           .setColor('#5eead4');
       }
-    } else {
+          
+       else {
         this.cameras.main.flash(750, 220, 38, 38);
         this.cameras.main.shake(700, 0.035);
         this.hudGuide
@@ -5315,7 +5312,7 @@ class MainScene extends Phaser.Scene {
       const count = 3 + currentBullets;
       const spread = count > 6 ? 0.36 : 0.45; // 가닥이 많아지면 부채꼴 간격을 살짝 좁혀 밀도 유지
 
-      this.tentacleGfx.lineStyle(4, 0x10b981, 0.85);
+      this.tentacleGfx.lineStyle(4, tentacleColor, 0.85);
       for (let i = 0; i < count; i++) {
         const baseAngle = this.player.rotation + Math.PI + (i - (count - 1) / 2) * spread;
         this.tentacleGfx.beginPath().moveTo(this.player.x, this.player.y);
@@ -8406,6 +8403,10 @@ class MainScene extends Phaser.Scene {
       .setDepth(20);
 
 
+    let voidPortalElements = [];
+    let vx = bx;
+    let vy = Math.min(by + 170, this.physics.world.bounds.height - 120);
+
     // 3. 포탈 일괄 정리용 배열 및 헬퍼
     const allPortalObjs = [portalOuter, portalInner, portalParticles, portalLabel];
     const allPortalTimers = [];
@@ -8550,12 +8551,6 @@ class MainScene extends Phaser.Scene {
     this.hudGuide
       .setText('A dimensional rift has opened. Step into the Abyssal Gate.')
       .setColor('#6ee7b7');
-
-
-  
-    let voidPortalElements = [];
-    let vx = bx;
-    let vy = Math.min(by + 170, this.physics.world.bounds.height - 120);
 
     if (hasTrueKey) {
       // 1) 바깥쪽 은은한 보랏빛 중력장 오라
