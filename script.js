@@ -244,6 +244,76 @@ class PreloadScene extends Phaser.Scene {
     snpGfx.destroy();
 
     // ==========================================
+    // [Dreamlands 중간 보스] WARDEN OF KADATH (72x72)
+    // 문비스트 저격수들의 수장 - 회색 가면 + 소형 백색 날개 + 쌍갈래 저격창
+    // ==========================================
+    const wdnGfx = this.make.graphics({ x: 0, y: 0, add: false });
+    const wx = 32; // 창이 앞으로 길게 뻗으므로 몸체 중심을 살짝 좌측 배치
+    const wy = 36;
+
+    // 1) 수호자(오쿠라누스) 계보를 암시하는 소형 백색 평행 날개 (상/하 대칭)
+    [-1, 1].forEach((side) => {
+      const finY = wy + side * 22;
+      wdnGfx.fillStyle(0xe0f2fe, 0.3);
+      wdnGfx.fillTriangle(wx + 14, finY, wx - 18, finY + side * 8, wx - 10, finY - side * 4);
+
+      wdnGfx.fillStyle(0xffffff, 0.92);
+      wdnGfx.lineStyle(1.2, 0xcbd5e1, 0.9);
+      wdnGfx.fillTriangle(wx + 10, finY, wx - 14, finY + side * 6, wx - 8, finY - side * 2);
+      wdnGfx.strokeTriangle(wx + 10, finY, wx - 14, finY + side * 6, wx - 8, finY - side * 2);
+    });
+
+    // 2) 깊은 자수정-슬레이트 지휘관 망토 (각진 실루엣)
+    wdnGfx.fillStyle(0x1e1b2e, 1);
+    wdnGfx.lineStyle(2, 0xcbd5e1, 0.9);
+    wdnGfx.beginPath();
+    wdnGfx.moveTo(wx + 14, wy);       // 앞가슴
+    wdnGfx.lineTo(wx - 4, wy - 18);   // 좌측 어깨
+    wdnGfx.lineTo(wx - 22, wy - 12);  // 뒤쪽 망토 자락 상단
+    wdnGfx.lineTo(wx - 16, wy);       // 뒤쪽 홈
+    wdnGfx.lineTo(wx - 22, wy + 12);  // 뒤쪽 망토 자락 하단
+    wdnGfx.lineTo(wx - 4, wy + 18);   // 우측 어깨
+    wdnGfx.closePath();
+    wdnGfx.fillPath();
+    wdnGfx.strokePath();
+
+    // 3) 오쿠라누스 스타일의 소형 마름모 회색 가면 + 검정 문양
+    wdnGfx.fillStyle(0x94a3b8, 1);
+    wdnGfx.lineStyle(2, 0x1e293b, 1);
+    wdnGfx.beginPath();
+    wdnGfx.moveTo(wx + 16, wy);
+    wdnGfx.lineTo(wx, wy - 12);
+    wdnGfx.lineTo(wx - 12, wy);
+    wdnGfx.lineTo(wx, wy + 12);
+    wdnGfx.closePath();
+    wdnGfx.fillPath();
+    wdnGfx.strokePath();
+
+    // 가면 위 검정 세로/가로 의식 문양 + 중앙 시안 단안
+    wdnGfx.lineStyle(1.8, 0x09080d, 0.95);
+    wdnGfx.lineBetween(wx - 8, wy, wx + 10, wy);
+    wdnGfx.fillStyle(0x050508, 1);
+    wdnGfx.fillCircle(wx + 2, wy, 4.5);
+    wdnGfx.fillStyle(0x67e8f9, 1);
+    wdnGfx.fillCircle(wx + 3, wy, 2.2);
+
+    // 4) 수장 전용 쌍갈래 은빛 저격창 (Twin-Pronged Rail Staff)
+    wdnGfx.fillStyle(0xe2e8f0, 1);
+    wdnGfx.lineStyle(1.2, 0x475569, 1);
+    // 상단 창날
+    wdnGfx.fillRect(wx + 12, wy - 6, 24, 3);
+    // 하단 창날
+    wdnGfx.fillRect(wx + 12, wy + 3, 24, 3);
+    // 두 창날 사이로 응축되는 시안/순백 에너지 코어
+    wdnGfx.fillStyle(0x67e8f9, 0.85);
+    wdnGfx.fillCircle(wx + 34, wy, 4);
+    wdnGfx.fillStyle(0xffffff, 1);
+    wdnGfx.fillCircle(wx + 34, wy, 2);
+
+    wdnGfx.generateTexture('dream_warden', 72, 72);
+    wdnGfx.destroy();
+
+    // ==========================================
     // [Act 2 텍스처 1] 딥 원 (Deep One) - 36x36
     // 지느러미와 날카로운 아가리, 노란 파충류 눈을 가진 심해 강습병
     // ==========================================
@@ -319,6 +389,7 @@ class PreloadScene extends Phaser.Scene {
       'MORTAL CULTIST': { fill: 0x1c1624, stroke: 0x991b1b }, // 기본: 어두운 보라/검정 코어 + 피의 테두리
       HASTUR: { fill: 0x1c1917, stroke: 0xfacc15 }, // 하스터: 잿빛 코어 + 황금 테두리
       CTHULHU: { fill: 0x022c22, stroke: 0x10b981 }, // 크툴루: 짙은 해저 코어 + 에메랄드 테두리
+      'CTHULHU_GAMMA': { fill: 0x082f49, stroke: 0x38bdf8 }, // ★ 심해 블루 코어 + 스카이블루/청록 테두리
       NYARLATHOTEP: { fill: 0x2e1065, stroke: 0xa855f7 }, // 니알라토텝: 짙은 우주 코어 + 보랏빛 테두리
       DAGON: { fill: 0x082f49, stroke: 0x0ea5e9 }, // 다곤: 심해 코어 + 청록색 테두리
       NODENS: { fill: 0x0f172a, stroke: 0x38bdf8 }, // 노덴스: 칠흑 코어 + 은푸른빛 테두리
@@ -1099,9 +1170,10 @@ class MainScene extends Phaser.Scene {
       this.playerEyeGfx.fillCircle(e2.x, e2.y, 2.2);
       this.playerEyeGfx.fillCircle(e3.x, e3.y, 1.5);
     }
-    // 4. CTHULHU (크툴루: 심해 벌레/갑각류 형태의 녹색 4개 겹눈)
+    // 4. CTHULHU (크툴루: 심해 벌레/갑각류 형태의 4개 겹눈)
     else if (form === 'CTHULHU') {
-      this.playerEyeGfx.fillStyle(0x34d399, 1);
+      const eyeColor = this.state.awakeningPath === 'GAMMA' ? 0x5eead4 : 0x34d399;
+      this.playerEyeGfx.fillStyle(eyeColor, 1);
       const eyes = [getPos(7, -4), getPos(7, 4), getPos(4, -6), getPos(4, 6)];
       eyes.forEach((e) => this.playerEyeGfx.fillCircle(e.x, e.y, 1.7));
     }
@@ -2639,16 +2711,19 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
   restoreFormTint() {
     if (!this.player || !this.player.active) return;
 
-    // 1. 단색으로 덮어버리던 Tint 제거
     this.player.clearTint();
 
-    // 2. 현재 상태(form)에 맞는 고해상도 테두리 텍스처로 즉시 교체!
-    const texKey =
-      this.state.form === 'THE FAITHLESS' && this.state.awakeningPath === 'GAMMA'
-        ? 'tex_THE FAITHLESS_GAMMA'
-        : `tex_${this.state.form}`;
+    const gammaKey = `tex_${this.state.form}_GAMMA`;
+    const baseKey = `tex_${this.state.form}`;
 
-    this.player.setTexture(this.textures.exists(texKey) ? texKey : 'tex_MORTAL CULTIST');
+    const texKey =
+      this.state.awakeningPath === 'GAMMA' && this.textures.exists(gammaKey)
+        ? gammaKey
+        : this.textures.exists(baseKey)
+          ? baseKey
+          : 'tex_MORTAL CULTIST';
+
+    this.player.setTexture(texKey);
   }
 
   // hitAngle의 기본값을 null로 설정 (null이면 넉백 없음!)
@@ -3086,7 +3161,7 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         this.hudGuide
           .setText(`[γ: Cthulhu] Abyssal Death Laser unlocked! Charge with bursts, then HOLD L-Click to unleash the mega beam. (DAMAGE x${st.gammaMult})`)
           .setColor('#5eead4');
-      }
+      
       
       } else if (form === 'CTHUGHA') {
   this.cameras.main.flash(750, 249, 115, 22);
@@ -3094,7 +3169,8 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
   this.hudGuide
     .setText(`[γ: Cthugha] Solar Flare unlocked! Detonate burning foes to spawn searing fire zones. (DAMAGE x${st.gammaMult})`)
     .setColor('#fb923c');
-}
+      }
+   
           
        else {
         this.cameras.main.flash(750, 220, 38, 38);
@@ -5363,10 +5439,10 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
       const isGamma = this.state.awakeningPath === 'GAMMA';
       const chargeRatio = isGamma ? (this.state.cthulhuCharge || 0) / 100 : 0;
 
-      // 감마 충전량에 따라 촉수 색상이 에메랄드(0x10b981) -> 순백(0xffffff)으로 점차 변화
-      let tentacleColor = 0x10b981;
+      // ★ 감마 기본 촉수색을 심해 블루(0x0284c7)로 변경
+      let tentacleColor = isGamma ? 0x0284c7 : 0x10b981;
       if (isGamma && chargeRatio > 0) {
-        const fromCol = Phaser.Display.Color.ValueToColor(0x10b981);
+        const fromCol = Phaser.Display.Color.ValueToColor(0x0284c7);
         const toCol = Phaser.Display.Color.ValueToColor(
           this.state.cthulhuMegaReady ? 0xffffff : 0x5eead4
         );
@@ -6091,18 +6167,17 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     const by = this.player.y > 700 ? 320 : 1080;
 
     const midBoss = this.enemies
-      .create(bx, by, 'blood_sniper')
-      .setScale(2.2)
-      .setTint(0xfef08a)
+      .create(bx, by, 'dream_warden')
+      .setScale(1.1) // 72x72 원본 비율 유지 (약 79px로 일반 몹보다 확실히 큼)
       .setDepth(10)
       .setCollideWorldBounds(true);
 
-    midBoss.body.setCircle(14, 4, 4);
-    midBoss.hp = 650; // 감마 진화 전 화력 기준 적정 체력 (테스트 후 조정)
+    midBoss.body.setCircle(22, 14, 14);
+    midBoss.hp = 650;
     midBoss.baseSpeed = 85;
     midBoss.isRanged = true;
-    midBoss.isBloodSniper = true; // 기존 저격 AI 재활용
-    midBoss.isDreamMidBoss = true; // ★ 처치 판별용 플래그
+    midBoss.isBloodSniper = true;
+    midBoss.isDreamMidBoss = true;
   }
 
   onDreamMidBossDefeated() {
