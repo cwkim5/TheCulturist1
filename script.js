@@ -8859,15 +8859,6 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     });
     portalObjs.push(portalOuter, portalInner, portalParticles, portalLabel);
 
-    // 포탈이 1.8초에 걸쳐 서서히 실체화되며 열림
-    portalObjs.forEach((obj) => obj.setAlpha(0));
-    this.tweens.add({
-      targets: portalObjs,
-      alpha: 1,
-      duration: 1800,
-      ease: 'Cubic.easeOut',
-    });
-
     // 4. [위쪽] 드림랜드 포탈 (DREAMLANDS)
     // 4. [위쪽] 드림랜드 포탈 (DREAMLANDS - 천체/신기루 결계 업그레이드)
     if (isTaintedUnlocked) {
@@ -9057,6 +9048,15 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         voidLabel
       );
     }
+    
+    // 포탈이 1.8초에 걸쳐 서서히 실체화되며 열림
+    portalObjs.forEach((obj) => obj.setAlpha(0));
+    this.tweens.add({
+      targets: portalObjs,
+      alpha: 1,
+      duration: 1800,
+      ease: 'Cubic.easeOut',
+    });
 
     // 6. 통합 포탈 진입 판정 타이머
     const portalCheckTimer = this.time.addEvent({
