@@ -2213,6 +2213,8 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
           } else {
             this.addShockStack(e, 3);
           }
+          // ★ 보스전(단일 대상) 공전 구체 3연타 & 3스택 천벌 기둥 발동!
+          this.triggerHasturGammaBossBonus(e, targets.length > 1);
         }
       });
     } else {
@@ -5441,53 +5443,32 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     }
 
     // ========================================================================
-    // 2. 크투가 (CTHUGHA) : 검붉은 심연의 열기 아지랑이
+    // 2. 크투가 (CTHUGHA) : 기본 열기 아지랑이 / 감마 일식 코로나 & 흑점 플레어
     // ========================================================================
     if (form === 'CTHUGHA') {
-      const rings = 1 + tier;
-      const cthughaColors = [0xf97316, 0xdc2626, 0x7f1d1d];
-
-      for (let r = 0; r < rings; r++) {
-        const radius = 17 + r * 5.5;
-        const color = cthughaColors[r] || 0x7f1d1d;
-        this.tentacleGfx.lineStyle(2.5 - r * 0.4, color, 0.85 - r * 0.22);
-        this.tentacleGfx.beginPath();
-
-        for (let i = 0; i <= 24; i++) {
-          const a = (i * Math.PI * 2) / 24;
-          const wave = Math.sin(time * 0.015 + i * 3 + r * 2) * (2.2 + tier * 1.1);
-          const wx = this.player.x + Math.cos(a) * (radius + wave);
-          const wy = this.player.y + Math.sin(a) * (radius + wave);
-          if (i === 0) this.tentacleGfx.moveTo(wx, wy);
-          else this.tentacleGfx.lineTo(wx, wy);
-        }
-        this.tentacleGfx.closePath().strokePath();
-      }
-      return;
-    }
-    else if (form === 'CTHUGHA') {
       const isGamma = this.state.awakeningPath === 'GAMMA';
+      const px = this.player.x;
+      const py = this.player.y;
+      const tSec = time * 0.001;
       const rings = 1 + tier;
 
-      for (let r = 0; r < rings; r++) {
-        const pulse = ((time * (isGamma ? 2.8 : 2) + r * 0.4) % 1);
-        const radius = 16 + pulse * (isGamma ? 26 : 18);
-        const alpha = (1 - pulse) * (isGamma ? 0.65 : 0.45);
-        const ringColor = isGamma
-          ? (r === rings - 1 ? 0xfef08a : 0xf97316) // 최외곽 링은 백열 황금빛
-          : 0xf97316;
-
-        this.tentacleGfx.lineStyle(isGamma ? 2.5 : 2, ringColor, alpha);
-        this.tentacleGfx.strokeCircle(px, py, radius);
-      }
-
-      // 감마 전용: 일식 코로나 테두리 & 공전하는 4개의 흑점 플레어
       if (isGamma) {
+        for (let r = 0; r < rings; r++) {
+          const pulse = (tSec * 2.8 + r * 0.4) % 1;
+          const radius = 16 + pulse * 26;
+          const alpha = (1 - pulse) * 0.65;
+          const ringColor = r === rings - 1 ? 0xfef08a : 0xf97316;
+
+          this.tentacleGfx.lineStyle(2.5, ringColor, alpha);
+          this.tentacleGfx.strokeCircle(px, py, radius);
+        }
+
+        // 일식 코로나 테두리 & 공전하는 4개의 흑점 플레어
         this.tentacleGfx.lineStyle(2, 0xdc2626, 0.8);
-        this.tentacleGfx.strokeCircle(px, py, 20 + Math.sin(time * 8) * 1.5);
+        this.tentacleGfx.strokeCircle(px, py, 20 + Math.sin(tSec * 8) * 1.5);
 
         for (let f = 0; f < 4; f++) {
-          const fa = -time * 3.2 + (f * Math.PI) / 2;
+          const fa = -tSec * 3.2 + (f * Math.PI) / 2;
           const fx = px + Math.cos(fa) * 25;
           const fy = py + Math.sin(fa) * 25;
           this.tentacleGfx.fillStyle(0xf97316, 0.6);
@@ -5495,7 +5476,26 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
           this.tentacleGfx.fillStyle(0xffffff, 0.95);
           this.tentacleGfx.fillCircle(fx, fy, 2.2);
         }
+      } else {
+        const cthughaColors = [0xf97316, 0xdc2626, 0x7f1d1d];
+        for (let r = 0; r < rings; r++) {
+          const radius = 17 + r * 5.5;
+          const color = cthughaColors[r] || 0x7f1d1d;
+          this.tentacleGfx.lineStyle(2.5 - r * 0.4, color, 0.85 - r * 0.22);
+          this.tentacleGfx.beginPath();
+
+          for (let i = 0; i <= 24; i++) {
+            const a = (i * Math.PI * 2) / 24;
+            const wave = Math.sin(time * 0.015 + i * 3 + r * 2) * (2.2 + tier * 1.1);
+            const wx = px + Math.cos(a) * (radius + wave);
+            const wy = py + Math.sin(a) * (radius + wave);
+            if (i === 0) this.tentacleGfx.moveTo(wx, wy);
+            else this.tentacleGfx.lineTo(wx, wy);
+          }
+          this.tentacleGfx.closePath().strokePath();
+        }
       }
+      return;
     }
 
     // ========================================================================
@@ -5616,70 +5616,19 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     }
 
     // ========================================================================
-    // 5. 하스터 (HASTUR) : 고정 5촉수 + 생멸을 반복하는 황색 인장 마법진
+    // 5. 하스터 (HASTUR) : 기본 황색 인장 / 감마 공전 뇌전 구체 3개 + 보라 전격 촉수
     // ========================================================================
     if (form === 'HASTUR') {
-      // (A) 진화 시 플레이어 위치에서 생겼다가 사라지기를 반복하는 마법진 오라
-      if (tier >= 1) {
-        // 1.8초 주기로 0 -> 1로 팽창하며 서서히 나타났다 사라짐
-        const cycle = (time % 1800) / 1800;
-        const auraAlpha = Math.sin(cycle * Math.PI) * (tier >= 2 ? 0.65 : 0.45);
-        const auraRadius = 18 + cycle * (tier >= 2 ? 26 : 18);
-        const rot = time * 0.002;
-
-        this.tentacleGfx.lineStyle(2, 0xfacc15, auraAlpha);
-        this.tentacleGfx.strokeCircle(this.player.x, this.player.y, auraRadius);
-
-        // 마법진 내부의 회전하는 황색 삼각 인장 (Yellow Sign)
-        this.tentacleGfx.lineStyle(1.5, 0xfef08a, auraAlpha * 0.9);
-        this.tentacleGfx.beginPath();
-        for (let i = 0; i < 3; i++) {
-          const a = rot + (i * Math.PI * 2) / 3;
-          const vx = this.player.x + Math.cos(a) * auraRadius;
-          const vy = this.player.y + Math.sin(a) * auraRadius;
-          if (i === 0) this.tentacleGfx.moveTo(vx, vy);
-          else this.tentacleGfx.lineTo(vx, vy);
-        }
-        this.tentacleGfx.closePath().strokePath();
-
-        // 베타(Tier 2) 진화 시 역회전하는 두 번째 외곽 결계 링 추가!
-        if (tier >= 2) {
-          const cycle2 = ((time + 900) % 1800) / 1800; // 첫 번째 링과 엇박자 호흡
-          const alpha2 = Math.sin(cycle2 * Math.PI) * 0.5;
-          const rad2 = 22 + cycle2 * 28;
-          this.tentacleGfx.lineStyle(1.5, 0xfde047, alpha2);
-          this.tentacleGfx.strokeCircle(this.player.x, this.player.y, rad2);
-        }
-      }
-
-      // (B) 하스터 촉수는 원래 길이(4마디, 간격 11)와 원래 개수(5개)로 깔끔하게 고정!
-      const count = 5;
-      this.tentacleGfx.lineStyle(3, 0xfacc15, 0.85);
-      for (let i = 0; i < count; i++) {
-        const baseAngle = this.player.rotation + Math.PI + (i - (count - 1) / 2) * 0.45;
-        this.tentacleGfx.beginPath().moveTo(this.player.x, this.player.y);
-        for (let s = 1; s <= 4; s++) {
-          const w = Math.sin(time * 0.012 + i * 2 + s) * (s * 4.5);
-          this.tentacleGfx.lineTo(
-            this.player.x + Math.cos(baseAngle) * (s * 11) + Math.cos(baseAngle + 1.57) * w,
-            this.player.y + Math.sin(baseAngle) * (s * 11) + Math.sin(baseAngle + 1.57) * w
-          );
-        }
-        this.tentacleGfx.strokePath();
-      }
-      return;
-    }
-    else if (form === 'HASTUR') {
       const isGamma = this.state.awakeningPath === 'GAMMA';
-      const tentacleCount = isGamma ? 6 : 3 + tier;
-      const baseLength = (isGamma ? 34 : 26) + tier * 6;
-      const mainCol = isGamma ? 0xc084fc : 0xeab308; // 감마는 보라 전격 + 백금 코어
-      const coreCol = isGamma ? 0xfef08a : 0xfef08a;
+      const px = this.player.x;
+      const py = this.player.y;
+      const backAngle = this.player.rotation + Math.PI;
+      const tSec = time * 0.001;
 
-      // 감마 전용: 몸 주위를 공전하는 3개의 뇌전 구체(마법 인장)
       if (isGamma) {
+        // 공전하는 3개의 뇌전 구체 (보스전 협공 발사 원점과 동기화)
         for (let orb = 0; orb < 3; orb++) {
-          const orbAngle = time * 3.8 + (orb * Math.PI * 2) / 3;
+          const orbAngle = tSec * 3.8 + (orb * Math.PI * 2) / 3;
           const ox = px + Math.cos(orbAngle) * 28;
           const oy = py + Math.sin(orbAngle) * 28;
           this.tentacleGfx.fillStyle(0xa855f7, 0.35);
@@ -5687,32 +5636,73 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
           this.tentacleGfx.fillStyle(0xfef08a, 0.95);
           this.tentacleGfx.fillCircle(ox, oy, 3);
         }
+
+        const tentacleCount = 6;
+        const baseLength = 34 + tier * 6;
+        for (let i = 0; i < tentacleCount; i++) {
+          const spread = (i - (tentacleCount - 1) / 2) * 0.42;
+          const baseAngle = backAngle + spread;
+          const wave = Math.sin(tSec * 9 + i * 1.8) * 0.35;
+
+          const midX = px + Math.cos(baseAngle + wave) * (baseLength * 0.55);
+          const midY = py + Math.sin(baseAngle + wave) * (baseLength * 0.55);
+          const tipX = px + Math.cos(baseAngle - wave * 1.2) * baseLength;
+          const tipY = py + Math.sin(baseAngle - wave * 1.2) * baseLength;
+
+          this.tentacleGfx.lineStyle(3.5, 0xc084fc, 0.75);
+          this.tentacleGfx.beginPath().moveTo(px, py).lineTo(midX, midY).lineTo(tipX, tipY).strokePath();
+
+          this.tentacleGfx.lineStyle(1.4, 0xfef08a, 0.95);
+          this.tentacleGfx.beginPath().moveTo(px, py).lineTo(midX, midY).lineTo(tipX, tipY).strokePath();
+        }
+        return;
       }
 
-      for (let i = 0; i < tentacleCount; i++) {
-        const spread = ((i - (tentacleCount - 1) / 2) * (isGamma ? 0.42 : 0.35));
-        const baseAngle = backAngle + spread;
-        const wave = Math.sin(time * (isGamma ? 9 : 6) + i * 1.8) * (isGamma ? 0.35 : 0.25);
+      // 기본/알파/베타 하스터
+      if (tier >= 1) {
+        const cycle = (time % 1800) / 1800;
+        const auraAlpha = Math.sin(cycle * Math.PI) * (tier >= 2 ? 0.65 : 0.45);
+        const auraRadius = 18 + cycle * (tier >= 2 ? 26 : 18);
+        const rot = time * 0.002;
 
-        const midX = px + Math.cos(baseAngle + wave) * (baseLength * 0.55);
-        const midY = py + Math.sin(baseAngle + wave) * (baseLength * 0.55);
-        const tipX = px + Math.cos(baseAngle - wave * 1.2) * baseLength;
-        const tipY = py + Math.sin(baseAngle - wave * 1.2) * baseLength;
+        this.tentacleGfx.lineStyle(2, 0xfacc15, auraAlpha);
+        this.tentacleGfx.strokeCircle(px, py, auraRadius);
 
-        this.tentacleGfx.lineStyle(isGamma ? 3.5 : 3, mainCol, 0.75);
+        this.tentacleGfx.lineStyle(1.5, 0xfef08a, auraAlpha * 0.9);
         this.tentacleGfx.beginPath();
-        this.tentacleGfx.moveTo(px, py);
-        this.tentacleGfx.lineTo(midX, midY);
-        this.tentacleGfx.lineTo(tipX, tipY);
-        this.tentacleGfx.strokePath();
+        for (let i = 0; i < 3; i++) {
+          const a = rot + (i * Math.PI * 2) / 3;
+          const vx = px + Math.cos(a) * auraRadius;
+          const vy = py + Math.sin(a) * auraRadius;
+          if (i === 0) this.tentacleGfx.moveTo(vx, vy);
+          else this.tentacleGfx.lineTo(vx, vy);
+        }
+        this.tentacleGfx.closePath().strokePath();
 
-        this.tentacleGfx.lineStyle(1.4, coreCol, 0.95);
-        this.tentacleGfx.beginPath();
-        this.tentacleGfx.moveTo(px, py);
-        this.tentacleGfx.lineTo(midX, midY);
-        this.tentacleGfx.lineTo(tipX, tipY);
+        if (tier >= 2) {
+          const cycle2 = ((time + 900) % 1800) / 1800;
+          const alpha2 = Math.sin(cycle2 * Math.PI) * 0.5;
+          const rad2 = 22 + cycle2 * 28;
+          this.tentacleGfx.lineStyle(1.5, 0xfde047, alpha2);
+          this.tentacleGfx.strokeCircle(px, py, rad2);
+        }
+      }
+
+      const count = 5;
+      this.tentacleGfx.lineStyle(3, 0xfacc15, 0.85);
+      for (let i = 0; i < count; i++) {
+        const baseAngle = backAngle + (i - (count - 1) / 2) * 0.45;
+        this.tentacleGfx.beginPath().moveTo(px, py);
+        for (let s = 1; s <= 4; s++) {
+          const w = Math.sin(time * 0.012 + i * 2 + s) * (s * 4.5);
+          this.tentacleGfx.lineTo(
+            px + Math.cos(baseAngle) * (s * 11) + Math.cos(baseAngle + 1.57) * w,
+            py + Math.sin(baseAngle) * (s * 11) + Math.sin(baseAngle + 1.57) * w
+          );
+        }
         this.tentacleGfx.strokePath();
       }
+      return;
     }
 
     // ========================================================================
