@@ -11,6 +11,7 @@
 const GAME_CONFIG = {
   DEBUG_UNLOCK_TAINTED: true,
   DEBUG_UNLOCK_TRUE_KEY: true,
+  DEBUG_FAST_TEST: true,
   PLAYER: {
     SPEED: 190,
     DAGGER_RANGE: 62,
@@ -381,21 +382,31 @@ class PreloadScene extends Phaser.Scene {
     voidGfx.generateTexture('void_caller', 40, 40);
     voidGfx.destroy();
 
-    // ==========================================
-    // [플레이어 신격 폼 전용 텍스처 일괄 생성]
-    // 어두운 심연의 코어 + 신격 고유의 빛나는 테두리
-    // ==========================================
     const FORM_VISUALS = {
-      'MORTAL CULTIST': { fill: 0x1c1624, stroke: 0x991b1b }, // 기본: 어두운 보라/검정 코어 + 피의 테두리
-      HASTUR: { fill: 0x1c1917, stroke: 0xfacc15 }, // 하스터: 잿빛 코어 + 황금 테두리
-      CTHULHU: { fill: 0x022c22, stroke: 0x10b981 }, // 크툴루: 짙은 해저 코어 + 에메랄드 테두리
-      'CTHULHU_GAMMA': { fill: 0x082f49, stroke: 0x38bdf8 }, // ★ 심해 블루 코어 + 스카이블루/청록 테두리
-      NYARLATHOTEP: { fill: 0x2e1065, stroke: 0xa855f7 }, // 니알라토텝: 짙은 우주 코어 + 보랏빛 테두리
-      DAGON: { fill: 0x082f49, stroke: 0x0ea5e9 }, // 다곤: 심해 코어 + 청록색 테두리
-      NODENS: { fill: 0x0f172a, stroke: 0x38bdf8 }, // 노덴스: 칠흑 코어 + 은푸른빛 테두리
-      'THE FAITHLESS': { fill: 0x450a0a, stroke: 0xef4444 }, // 무신앙자: 응고된 핏빛 코어 + 선혈 테두리
-      'THE FAITHLESS_GAMMA': { fill: 0xf8fafc, stroke: 0xfacc15 }, // ★ 순백 피부 + 황금 테두리
-      CTHUGHA: { fill: 0x450a0a, stroke: 0xf97316 }, // 크투가: 타오르는 석탄 코어 + 주황빛 테두리
+      // ==========================================
+      // [BASE / ALPHA / BETA] 기본 신격 팔레트
+      // ==========================================
+      'MORTAL CULTIST': { fill: 0x18181b, stroke: 0x71717a },
+      'THE FAITHLESS': { fill: 0x09090b, stroke: 0xe11d48 },
+      HASTUR: { fill: 0x422006, stroke: 0xeab308 },
+      CTHULHU: { fill: 0x022c22, stroke: 0x10b981 },
+      CTHUGHA: { fill: 0x450a0a, stroke: 0xf97316 },
+      DAGON: { fill: 0x172554, stroke: 0x38bdf8 },
+      NYARLATHOTEP: { fill: 0x1e1b4b, stroke: 0xa855f7 },
+      NODENS: { fill: 0x0f172a, stroke: 0xcbd5e1 },
+      TRUE_MORTAL: { fill: 0x18181b, stroke: 0xf8fafc },
+
+      // ==========================================
+      // [GAMMA (-γ)] 고에너지 변칙 아종 팔레트
+      // ==========================================
+      'THE FAITHLESS_GAMMA': { fill: 0xf8fafc, stroke: 0xfacc15 }, // 순백 + 황금 (심판관)
+      'HASTUR_GAMMA': { fill: 0x2e1065, stroke: 0xfef08a },        // 자수정 전격 + 백금 번개 (대마법사)
+      'CTHULHU_GAMMA': { fill: 0x082f49, stroke: 0x38bdf8 },       // 심해 남청 + 스카이블루 (레이저 코어)
+      'CTHUGHA_GAMMA': { fill: 0x09090b, stroke: 0xfef08a },       // 흑요석 일식 + 백열 태양 (태양 흑점)
+      'DAGON_GAMMA': { fill: 0x042f2e, stroke: 0x2dd4bf },         // 해구 시안 + 산호 민트 (심해 수압 해일)
+      'NYARLATHOTEP_GAMMA': { fill: 0x09050f, stroke: 0xf43f5e },  // 공허 칠흑 + 진홍 균열 (혼돈 폭주체)
+      'NODENS_GAMMA': { fill: 0xf1f5f9, stroke: 0x67e8f9 },        // 백금 + 빙하 시안 (차원 사냥꾼)
+      'TRUE_MORTAL_GAMMA': { fill: 0x27272a, stroke: 0xffffff },   // 적철 + 순백 성흔 (불굴의 인간)
     };
 
     const formGfx = this.make.graphics({ x: 0, y: 0, add: false });
@@ -670,12 +681,15 @@ class MainScene extends Phaser.Scene {
         const py = 700;
         this.startAct2Phase(px, py);
       },
+      130: () => {
+        if (this.state.isTaintedAct2) {
+          this.spawnDreamMidBoss(); // ★ 드림랜드: 130킬에 중간 보스 강림
+        }
+      },
 
       150: () => {
-        if (this.state.isTaintedAct2) {
-          this.spawnDreamMidBoss(); // ★ 드림랜드: 중간 보스 강림
-        } else {
-          this.triggerWaveEscalation2();  // 기존 심해 루트: 공허 폭주 (기존 150킬 로직)
+        if (!this.state.isTaintedAct2) {
+          this.triggerWaveEscalation2(); // 기존 심해 루트: 150킬 공허 폭주 유지
         }
       },
 
@@ -693,6 +707,27 @@ class MainScene extends Phaser.Scene {
         }
       },
     };
+    if (GAME_CONFIG.DEBUG_FAST_TEST) {
+      this.ritualEvents = {
+        5: () => this.spawnAscensionShrines(),
+        15: () => this.checkNyarlathotepEvolution(),
+        20: () => this.checkFaithlessEvolution(),
+        25: () => this.triggerSecondAscension(),
+        50: () => this.spawnBoss(),
+        51: () => this.startAct2Phase(700, 700),
+        65: () => {
+          if (this.state.isTaintedAct2) this.spawnDreamMidBoss();
+          else this.triggerWaveEscalation2();
+        },
+        80: () => {
+          if (!this.state.isTaintedAct2) this.triggerTier2Evolution('BETA');
+        },
+        100: () => {
+          if (this.state.isTaintedAct2) this.spawnOukranos();
+          else this.spawnGreatDeepOne();
+        },
+      };
+    }
 
     this.state.startTime = this.time.now;
 
@@ -2096,7 +2131,7 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
   slashHasturGamma(angle) {
     const castRange = 260; // 낙뢰 사거리 (기존 채찍 210보다 넓게)
     const strikeDmg = 55;  // 낙뢰 기본 데미지 (감마 배율 1.9x 별도 적용)
-    
+
 
     // 2. 사거리 내 모든 적 탐색
     const targets = this.enemies
@@ -2105,7 +2140,7 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         (e) =>
           e.active &&
           Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y) <=
-            castRange + (e.isBoss ? 28 : 0)
+          castRange + (e.isBoss ? 28 : 0)
       );
 
     // 낙뢰 시각 연출 헬퍼 (하늘에서 수직 낙하)
@@ -2199,6 +2234,89 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     // 묵직한 마법 시전 쿨다운 (520ms)
     this.time.delayedCall(520, () => {
       this.state.canSlash = true;
+    });
+  }
+
+  // 하스터 감마 번개 적중 시 호출 (hasChained: 다른 적에게 튕겼는지 여부)
+  triggerHasturGammaBossBonus(target, hasChained) {
+    if (!target || !target.active) return;
+
+    // 1. [단일 대상 보정] 튕길 적이 없으면 공전 구체 3개에서 집중 전격 발사
+    if (!hasChained) {
+      const time = this.time.now * 0.001;
+      for (let orb = 0; orb < 3; orb++) {
+        this.time.delayedCall(orb * 65, () => {
+          if (!target || !target.active || !this.player || !this.player.active) return;
+
+          const orbAngle = time * 3.8 + (orb * Math.PI * 2) / 3;
+          const ox = this.player.x + Math.cos(orbAngle) * 28;
+          const oy = this.player.y + Math.sin(orbAngle) * 28;
+
+          // 구체 -> 보스 백금 레이저 아크
+          const arc = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
+          arc.lineStyle(3, 0xc084fc, 0.85);
+          arc.lineBetween(ox, oy, target.x, target.y);
+          arc.lineStyle(1.2, 0xfef08a, 1);
+          arc.lineBetween(ox, oy, target.x, target.y);
+
+          this.tweens.add({
+            targets: arc,
+            alpha: 0,
+            duration: 110,
+            onComplete: () => arc.destroy(),
+          });
+
+          this.damageEnemy(target, 12, null, false);
+        });
+      }
+    }
+
+    // 2. [과부하 천벌] 동일 대상 3회 적중 시 하늘에서 수직 뇌전 기둥 낙하
+    target.hasturGammaStack = (target.hasturGammaStack || 0) + 1;
+    if (target.hasturGammaStack >= 3) {
+      target.hasturGammaStack = 0;
+      this.strikeCarcosaPillar(target);
+    }
+  }
+
+  strikeCarcosaPillar(target) {
+    if (!target || !target.active) return;
+    const tx = target.x;
+    const ty = target.y;
+
+    this.cameras.main.shake(120, 0.015);
+    this.damageEnemy(target, 55, null, true);
+
+    // 하늘에서 수직으로 꽂히는 보라+백금 천벌 기둥
+    const pillar = this.add.graphics().setDepth(16).setBlendMode(Phaser.BlendModes.ADD);
+    pillar.fillStyle(0xa855f7, 0.55);
+    pillar.fillRect(tx - 18, ty - 450, 36, 450);
+    pillar.fillStyle(0xfef08a, 0.95);
+    pillar.fillRect(tx - 6, ty - 450, 12, 450);
+
+    // 착탄 지점 충격파 링
+    const ring = this.add
+      .circle(tx, ty, 16, 0xc084fc, 0.35)
+      .setStrokeStyle(3, 0xfef08a, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(16);
+
+    this.tweens.add({
+      targets: pillar,
+      alpha: 0,
+      scaleX: 0.2,
+      duration: 240,
+      ease: 'Cubic.easeOut',
+      onComplete: () => pillar.destroy(),
+    });
+
+    this.tweens.add({
+      targets: ring,
+      scale: 3.2,
+      alpha: 0,
+      duration: 260,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
     });
   }
 
@@ -2567,71 +2685,159 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
   }
   
   slashCthughaGamma(angle) {
-  const castDist = 145;
-  const cx = this.player.x + Math.cos(angle) * castDist;
-  const cy = this.player.y + Math.sin(angle) * castDist;
-  const blastRadius = 115;
+    const castDist = 145;
+    const cx = this.player.x + Math.cos(angle) * castDist;
+    const cy = this.player.y + Math.sin(angle) * castDist;
+    const blastRadius = 115;
 
-  // 1. 시전 반동 대신 짧은 전방 압력 & 카메라 쉐이크
-  this.cameras.main.shake(120, 0.012);
+    // 1. 묵직한 카메라 쉐이크 + 태양 코로나 VFX 재생
+    this.cameras.main.shake(130, 0.014);
+    this.playSolarCoronaVFX(cx, cy, blastRadius);
 
-  // 2. 태양 흑점 코어(검붉은 중심 + 주황/순백 외곽) 폭발 연출
-  const outerFlare = this.add
-    .circle(cx, cy, 24, 0xf97316, 0.55)
-    .setStrokeStyle(4, 0xfef08a, 1)
-    .setBlendMode(Phaser.BlendModes.ADD)
-    .setDepth(14);
+    // 2. 범위 내 적 타격 + 화상 적중 시 연쇄 링 & 화염 장판 확정 생성
+    let triggeredZone = false;
+    [...this.enemies.getChildren()].forEach((e) => {
+      if (!e.active) return;
+      const dist = Phaser.Math.Distance.Between(cx, cy, e.x, e.y);
+      if (dist <= blastRadius + (e.isBoss ? 26 : 0)) {
+        const wasBurning = e.isBurning;
+        const ex = e.x;
+        const ey = e.y;
 
-  const darkCore = this.add
-    .circle(cx, cy, 16, 0x450a0a, 0.9)
-    .setStrokeStyle(2, 0xdc2626, 1)
-    .setDepth(15);
+        this.damageEnemy(e, 48, null, e.isWindingUp);
 
-  this.tweens.add({
-    targets: outerFlare,
-    scale: blastRadius / 24,
-    alpha: 0,
-    duration: 240,
-    ease: 'Cubic.easeOut',
-    onComplete: () => outerFlare.destroy(),
-  });
-
-  this.tweens.add({
-    targets: darkCore,
-    scale: 2.2,
-    alpha: 0,
-    duration: 200,
-    onComplete: () => darkCore.destroy(),
-  });
-
-  // 3. 범위 내 적 타격 + 화상 적중 시 연쇄 링 & 화염 장판 확정 생성
-  let triggeredZone = false;
-  [...this.enemies.getChildren()].forEach((e) => {
-    if (!e.active) return;
-    const dist = Phaser.Math.Distance.Between(cx, cy, e.x, e.y);
-    if (dist <= blastRadius + (e.isBoss ? 26 : 0)) {
-      const wasBurning = e.isBurning;
-      const ex = e.x;
-      const ey = e.y;
-
-      this.damageEnemy(e, 48, null, e.isWindingUp);
-
-      if (wasBurning) {
-        this.triggerCthughaRing({ active: true, x: ex, y: ey });
-        if (!triggeredZone) {
-          triggeredZone = true;
-          this.spawnCthughaFireZone(ex, ey, 85);
+        if (wasBurning) {
+          this.triggerCthughaRing({ active: true, x: ex, y: ey });
+          if (!triggeredZone) {
+            triggeredZone = true;
+            this.spawnCthughaFireZone(ex, ey, 85);
+          }
         }
+        if (e.active) this.applyBurn(e);
       }
-      if (e.active) this.applyBurn(e);
-    }
-  });
+    });
 
-  // 4. 묵직한 단발 쿨다운 (380ms)
-  this.time.delayedCall(380, () => {
-    this.state.canSlash = true;
-  });
-}
+    // 3. 단발 쿨다운 (380ms)
+    this.time.delayedCall(380, () => {
+      this.state.canSlash = true;
+    });
+  }
+
+  playSolarCoronaVFX(cx, cy, blastRadius) {
+    // [레이어 1] 플레이어 -> 폭발 지점 백열 시전선 (순간 점화 느낌)
+    const castLine = this.add.graphics().setDepth(13).setBlendMode(Phaser.BlendModes.ADD);
+    castLine.lineStyle(4, 0xf97316, 0.8);
+    castLine.lineBetween(this.player.x, this.player.y, cx, cy);
+    castLine.lineStyle(1.5, 0xffffff, 1);
+    castLine.lineBetween(this.player.x, this.player.y, cx, cy);
+    this.tweens.add({
+      targets: castLine,
+      alpha: 0,
+      duration: 120,
+      onComplete: () => castLine.destroy(),
+    });
+
+    // [레이어 2] 불규칙한 톱니형 태양 코로나(홍염)
+    const corona = this.add
+      .graphics({ x: cx, y: cy })
+      .setDepth(14)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.25);
+
+    const spikes = 16;
+    const innerR = blastRadius * 0.48;
+
+    // 바깥쪽 주황-적색 홍염
+    corona.fillStyle(0xf97316, 0.55);
+    corona.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i * Math.PI) / spikes;
+      const r = i % 2 === 0
+        ? blastRadius * Phaser.Math.FloatBetween(0.88, 1.18)
+        : innerR * Phaser.Math.FloatBetween(0.85, 1.05);
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) corona.moveTo(px, py);
+      else corona.lineTo(px, py);
+    }
+    corona.closePath();
+    corona.fillPath();
+
+    // 안쪽 백열 황금 홍염 (조금 더 날카롭게)
+    corona.fillStyle(0xfef08a, 0.85);
+    corona.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i * Math.PI) / spikes + 0.1;
+      const r = i % 2 === 0
+        ? blastRadius * Phaser.Math.FloatBetween(0.62, 0.85)
+        : innerR * 0.55;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) corona.moveTo(px, py);
+      else corona.lineTo(px, py);
+    }
+    corona.closePath();
+    corona.fillPath();
+
+    this.tweens.add({
+      targets: corona,
+      scale: 1.08,
+      rotation: Phaser.Math.FloatBetween(-0.45, 0.45),
+      alpha: 0,
+      duration: 280,
+      ease: 'Cubic.easeOut',
+      onComplete: () => corona.destroy(),
+    });
+
+    // [레이어 3] 일식(Eclipse) 흑점 코어 + 백열 테두리
+    const eclipseCore = this.add
+      .circle(cx, cy, 22, 0x09090b, 0.95)
+      .setStrokeStyle(3, 0xffffff, 1)
+      .setDepth(15);
+
+    this.tweens.add({
+      targets: eclipseCore,
+      scale: 1.9,
+      alpha: 0,
+      duration: 210,
+      ease: 'Quad.easeOut',
+      onComplete: () => eclipseCore.destroy(),
+    });
+
+    // [레이어 4] 방사형 태양 플레어 & 불티 파티클 (16개)
+    const sparkCount = 16;
+    for (let i = 0; i < sparkCount; i++) {
+      const sa = (i * Math.PI * 2) / sparkCount + Phaser.Math.FloatBetween(-0.2, 0.2);
+      const dist = Phaser.Math.FloatBetween(blastRadius * 0.75, blastRadius * 1.35);
+      const isWhite = i % 3 === 0;
+
+      // 길쭉한 불꽃 파편 형태
+      const spark = this.add
+        .rectangle(
+          cx + Math.cos(sa) * 14,
+          cy + Math.sin(sa) * 14,
+          Phaser.Math.FloatBetween(10, 18),
+          Phaser.Math.FloatBetween(2.5, 4.5),
+          isWhite ? 0xffffff : i % 2 === 0 ? 0xfef08a : 0xf97316,
+          0.95
+        )
+        .setRotation(sa)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(16);
+
+      this.tweens.add({
+        targets: spark,
+        x: cx + Math.cos(sa) * dist,
+        y: cy + Math.sin(sa) * dist,
+        scaleX: 0.2,
+        scaleY: 0.2,
+        alpha: 0,
+        duration: Phaser.Math.Between(220, 340),
+        ease: 'Cubic.easeOut',
+        onComplete: () => spark.destroy(),
+      });
+    }
+  }
 
 
   playNyarlaChaosClaw(angle) {
@@ -5259,6 +5465,38 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
       }
       return;
     }
+    else if (form === 'CTHUGHA') {
+      const isGamma = this.state.awakeningPath === 'GAMMA';
+      const rings = 1 + tier;
+
+      for (let r = 0; r < rings; r++) {
+        const pulse = ((time * (isGamma ? 2.8 : 2) + r * 0.4) % 1);
+        const radius = 16 + pulse * (isGamma ? 26 : 18);
+        const alpha = (1 - pulse) * (isGamma ? 0.65 : 0.45);
+        const ringColor = isGamma
+          ? (r === rings - 1 ? 0xfef08a : 0xf97316) // 최외곽 링은 백열 황금빛
+          : 0xf97316;
+
+        this.tentacleGfx.lineStyle(isGamma ? 2.5 : 2, ringColor, alpha);
+        this.tentacleGfx.strokeCircle(px, py, radius);
+      }
+
+      // 감마 전용: 일식 코로나 테두리 & 공전하는 4개의 흑점 플레어
+      if (isGamma) {
+        this.tentacleGfx.lineStyle(2, 0xdc2626, 0.8);
+        this.tentacleGfx.strokeCircle(px, py, 20 + Math.sin(time * 8) * 1.5);
+
+        for (let f = 0; f < 4; f++) {
+          const fa = -time * 3.2 + (f * Math.PI) / 2;
+          const fx = px + Math.cos(fa) * 25;
+          const fy = py + Math.sin(fa) * 25;
+          this.tentacleGfx.fillStyle(0xf97316, 0.6);
+          this.tentacleGfx.fillCircle(fx, fy, 5.5);
+          this.tentacleGfx.fillStyle(0xffffff, 0.95);
+          this.tentacleGfx.fillCircle(fx, fy, 2.2);
+        }
+      }
+    }
 
     // ========================================================================
     // 3. 노덴스 & 무신앙자 (NODENS & THE FAITHLESS) : 회전하는 검기/혈기
@@ -5430,6 +5668,51 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         this.tentacleGfx.strokePath();
       }
       return;
+    }
+    else if (form === 'HASTUR') {
+      const isGamma = this.state.awakeningPath === 'GAMMA';
+      const tentacleCount = isGamma ? 6 : 3 + tier;
+      const baseLength = (isGamma ? 34 : 26) + tier * 6;
+      const mainCol = isGamma ? 0xc084fc : 0xeab308; // 감마는 보라 전격 + 백금 코어
+      const coreCol = isGamma ? 0xfef08a : 0xfef08a;
+
+      // 감마 전용: 몸 주위를 공전하는 3개의 뇌전 구체(마법 인장)
+      if (isGamma) {
+        for (let orb = 0; orb < 3; orb++) {
+          const orbAngle = time * 3.8 + (orb * Math.PI * 2) / 3;
+          const ox = px + Math.cos(orbAngle) * 28;
+          const oy = py + Math.sin(orbAngle) * 28;
+          this.tentacleGfx.fillStyle(0xa855f7, 0.35);
+          this.tentacleGfx.fillCircle(ox, oy, 7);
+          this.tentacleGfx.fillStyle(0xfef08a, 0.95);
+          this.tentacleGfx.fillCircle(ox, oy, 3);
+        }
+      }
+
+      for (let i = 0; i < tentacleCount; i++) {
+        const spread = ((i - (tentacleCount - 1) / 2) * (isGamma ? 0.42 : 0.35));
+        const baseAngle = backAngle + spread;
+        const wave = Math.sin(time * (isGamma ? 9 : 6) + i * 1.8) * (isGamma ? 0.35 : 0.25);
+
+        const midX = px + Math.cos(baseAngle + wave) * (baseLength * 0.55);
+        const midY = py + Math.sin(baseAngle + wave) * (baseLength * 0.55);
+        const tipX = px + Math.cos(baseAngle - wave * 1.2) * baseLength;
+        const tipY = py + Math.sin(baseAngle - wave * 1.2) * baseLength;
+
+        this.tentacleGfx.lineStyle(isGamma ? 3.5 : 3, mainCol, 0.75);
+        this.tentacleGfx.beginPath();
+        this.tentacleGfx.moveTo(px, py);
+        this.tentacleGfx.lineTo(midX, midY);
+        this.tentacleGfx.lineTo(tipX, tipY);
+        this.tentacleGfx.strokePath();
+
+        this.tentacleGfx.lineStyle(1.4, coreCol, 0.95);
+        this.tentacleGfx.beginPath();
+        this.tentacleGfx.moveTo(px, py);
+        this.tentacleGfx.lineTo(midX, midY);
+        this.tentacleGfx.lineTo(tipX, tipY);
+        this.tentacleGfx.strokePath();
+      }
     }
 
     // ========================================================================
@@ -6905,19 +7188,17 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
   gdoPattern3_Orbit(isP2) {
     if (!this.boss || !this.boss.active) return;
 
-    // ★ 기획 반영: 회전 패턴 중에는 근거리 공격(단검)에 맞지 않도록 무적 + 반투명 수중 유영 처리!
-    // (단, 플레이어가 쏘거나 패링으로 튕겨낸 원거리 반사 탄환에는 타격 가능하도록 유지)
     this.boss.isInvulnerableBoss = true;
     this.boss.setAlpha(0.7);
+    // ★ 1. 궤도 유영 중에는 벽에 걸리지 않도록 월드 경계 충돌 일시 해제
+    if (this.boss.body) this.boss.body.setCollideWorldBounds(false);
 
-    // 플레이어 주변에 근접 불가 궤도 링 시각 표시
     const orbitRadius = 240;
     const orbitGuide = this.add
       .circle(this.player.x, this.player.y, orbitRadius)
       .setStrokeStyle(2, isP2 ? 0xe879f9 : 0x10b981, 0.45)
       .setDepth(4);
 
-    // P2 전용: 정반대(180도 대칭) 궤도를 도는 환영(Clone) 생성
     let clone = null;
     if (isP2) {
       clone = this.add
@@ -6939,7 +7220,7 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
 
     const orbitTimer = this.time.addEvent({
       delay: 30,
-      repeat: 75, // 약 2.25초간 플레이어 주위를 공전
+      repeat: 75,
       callback: () => {
         if (!this.boss || !this.boss.active || this.state.isGameOver) {
           orbitGuide.destroy();
@@ -6955,34 +7236,17 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         const cy = this.player.y;
         orbitGuide.setPosition(cx, cy);
 
-        // 본체 위치 갱신 (플레이어 기준 원 궤도)
-        const bx = Phaser.Math.Clamp(
-          cx + Math.cos(currentOrbitAngle) * orbitRadius,
-          60,
-          1340
-        );
-        const by = Phaser.Math.Clamp(
-          cy + Math.sin(currentOrbitAngle) * orbitRadius,
-          60,
-          1340
-        );
+        // ★ 2. Clamp 제거: 플레이어가 벽에 붙어도 일정한 240px 반경을 유지하며 벽 바깥 어둠 속으로 자연스럽게 회전
+        const bx = cx + Math.cos(currentOrbitAngle) * orbitRadius;
+        const by = cy + Math.sin(currentOrbitAngle) * orbitRadius;
         this.boss.setPosition(bx, by);
         const aimToPlayer = Phaser.Math.Angle.Between(bx, by, cx, cy);
         this.boss.setRotation(aimToPlayer);
 
-        // P2 환영 위치 갱신 (정반대 +PI 각도)
         if (clone) {
           const oppAngle = currentOrbitAngle + Math.PI;
-          const clX = Phaser.Math.Clamp(
-            cx + Math.cos(oppAngle) * orbitRadius,
-            60,
-            1340
-          );
-          const clY = Phaser.Math.Clamp(
-            cy + Math.sin(oppAngle) * orbitRadius,
-            60,
-            1340
-          );
+          const clX = cx + Math.cos(oppAngle) * orbitRadius;
+          const clY = cy + Math.sin(oppAngle) * orbitRadius;
           clone.setPosition(clX, clY);
           const cloneAim = Phaser.Math.Angle.Between(clX, clY, cx, cy);
           clone.setRotation(cloneAim);
@@ -6992,7 +7256,6 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
           }
         }
 
-        // 본체 플레이어 조준 사격
         if (step % 7 === 0) {
           this.fireThornProjectile(
             bx,
@@ -7009,6 +7272,12 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
       orbitGuide.destroy();
       if (clone) clone.destroy();
       if (this.boss && this.boss.active) {
+        // ★ 3. 패턴 종료 시 혹시 보스가 맵 바깥쪽에 있다면 안쪽으로 안전 복귀 후 벽 충돌 재활성화
+        this.boss.setPosition(
+          Phaser.Math.Clamp(this.boss.x, 90, 1310),
+          Phaser.Math.Clamp(this.boss.y, 90, 1310)
+        );
+        if (this.boss.body) this.boss.body.setCollideWorldBounds(true);
         this.boss.isInvulnerableBoss = false;
         this.boss.setAlpha(1.0);
         this.boss.isAttacking = false;
@@ -7627,7 +7896,7 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     if (!this.boss || !this.boss.active) return;
 
     const count = isP2 ? 4 : 3;
-    const radius = 260;
+    const radius = 270;
     const startAngle = Phaser.Math.FloatBetween(0, Math.PI * 2);
     const ringActors = [];
 
@@ -7653,25 +7922,29 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     }
 
     const waves = isP2 ? 2 : 1;
-    const spreads = isP2 ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.24, 0, 0.24];
+    // P2는 정중앙(0)을 비운 4갈래로 사격해 미세 스텝 회피 공간 확보
+    const spreads = isP2 ? [-0.32, -0.11, 0.11, 0.32] : [-0.24, 0, 0.24];
+    const actorStagger = isP2 ? 260 : 0; // P2는 0.26초 간격으로 시계방향 순차 발사
+    const waveInterval = isP2 ? 1150 : 480;
 
     for (let w = 0; w < waves; w++) {
-      this.time.delayedCall(480 + w * 480, () => {
-        if (!this.boss || !this.boss.active || this.state.isGameOver) return;
-        this.cameras.main.shake(100, 0.01);
+      ringActors.forEach((actor, idx) => {
+        const fireDelay = 450 + w * waveInterval + idx * actorStagger;
+        this.time.delayedCall(fireDelay, () => {
+          if (!actor || !actor.active || !this.boss || !this.boss.active || this.state.isGameOver) return;
+          this.cameras.main.shake(70, 0.007);
 
-        ringActors.forEach((actor) => {
-          if (!actor || !actor.active) return;
           const aim = Phaser.Math.Angle.Between(actor.x, actor.y, this.player.x, this.player.y);
           actor.setRotation(aim);
           spreads.forEach((off) => {
-            this.fireDreamBolt(actor.x, actor.y, aim + off, isP2 ? 360 : 300);
+            this.fireDreamBolt(actor.x, actor.y, aim + off, isP2 ? 340 : 300);
           });
         });
       });
     }
 
-    this.time.delayedCall(480 + waves * 480 + 250, () => {
+    const totalDuration = 450 + (waves - 1) * waveInterval + (count - 1) * actorStagger + 350;
+    this.time.delayedCall(totalDuration, () => {
       ringActors.forEach((actor, idx) => {
         if (idx > 0 && actor && actor.active) {
           this.tweens.add({
@@ -8523,30 +8796,46 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     if (this.projectiles) this.projectiles.clear(true, true);
     if (this.bloodOrbs) this.bloodOrbs.clear(true, true);
 
+    const isTaintedUnlocked =
+      GAME_CONFIG.DEBUG_UNLOCK_TAINTED ||
+      localStorage.getItem('culturist_act2_cleared') === 'true';
     const hasTrueKey =
       GAME_CONFIG.DEBUG_UNLOCK_TRUE_KEY ||
       localStorage.getItem('culturist_tainted_cleared') === 'true';
 
+    // 2. 상·중·하 수직 대칭 좌표 설정 (중앙 700 기준 ±230px)
+    const PORTAL_OFFSET_Y = 230;
+    const worldH = this.physics.world.bounds.height;
+    const tx = bx;
+    const ty = Math.max(120, by - PORTAL_OFFSET_Y); // 위쪽: Dreamlands (470)
+    const vx = bx;
+    const vy = Math.min(worldH - 120, by + PORTAL_OFFSET_Y); // 아래쪽: Outer Void (930)
+
+    const portalObjs = [];
+    let entered = false;
+    let isPortalReady = false; // ★ 포탈 생성 직후 오진입 방지 플래그
+
+    // 1.8초(1800ms) 동안 안정화 텀을 준 뒤 진입 판정 활성화
+    this.time.delayedCall(1800, () => {
+      isPortalReady = true;
+    });
+
+    const cleanupPortals = () => {
+      portalObjs.forEach((obj) => {
+        if (obj && obj.destroy) obj.destroy();
+      });
+    };
+
+    // 3. [중앙] 르뤼에 심해 포탈 (NORMAL)
     const portalOuter = this.add
       .circle(bx, by, 44, 0x090414, 0.9)
       .setStrokeStyle(3, 0x10b981, 0.95)
       .setDepth(5);
-
     const portalInner = this.add
       .circle(bx, by, 28, 0x020617, 1)
       .setStrokeStyle(2, 0x6ee7b7, 0.85)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(6);
-
-    this.tweens.add({
-      targets: [portalOuter, portalInner],
-      scale: 1.08,
-      duration: 900,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
-
     const portalParticles = this.add
       .particles(bx, by, 'px', {
         color: [0x10b981, 0x6ee7b7, 0xa855f7],
@@ -8559,9 +8848,8 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         blendMode: 'ADD',
       })
       .setDepth(6);
-
     const portalLabel = this.add
-      .text(bx, by - 62, '[ Abyssal Gate : Sunken R\'lyeh ]', {
+      .text(bx, by - 62, "[ Abyssal Gate : Sunken R'lyeh ]", {
         fontFamily: 'monospace',
         fontSize: '13px',
         color: '#6ee7b7',
@@ -8571,176 +8859,161 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
       .setOrigin(0.5)
       .setDepth(20);
 
-
-    let voidPortalElements = [];
-    let vx = bx;
-    let vy = Math.min(by + 170, this.physics.world.bounds.height - 120);
-
-    // 3. 포탈 일괄 정리용 배열 및 헬퍼
-    const allPortalObjs = [portalOuter, portalInner, portalParticles, portalLabel];
-    const allPortalTimers = [];
-    let entered = false;
-
-    const cleanupPortals = () => {
-      allPortalTimers.forEach((t) => t.remove());
-      allPortalObjs.forEach((o) => {
-        if (o && o.active) o.destroy();
-      });
-      voidPortalElements.forEach((el) => {
-        if (el && el.destroy) el.destroy();
-      });
-    };
-
-    // 4. 일반 Act 2 포탈 진입 체크
-    const portalCheckTimer = this.time.addEvent({
-      delay: 50,
-      loop: true,
-      callback: () => {
-        if (entered || !this.player || !this.player.active) return;
-        // 1) 기존 르뤼에 포탈은 항상 NORMAL로 고정
-        if (Phaser.Math.Distance.Between(this.player.x, this.player.y, bx, by) < 42) {
-          entered = true;
-          allPortalTimers.forEach((t) => t.remove());
-          this.physics.world.pause();
-          this.cameras.main.fadeOut(750, 2, 6, 23);
-          this.time.delayedCall(750, () => {
-            cleanupPortals();
-            this.buildAct2MythosWorld('NORMAL');
-          });
-          return;
-        }
-
-        // 3) 남쪽 아우터 보이드 포탈 진입 판정 추가
-        if (
-          hasTrueKey &&
-          Phaser.Math.Distance.Between(this.player.x, this.player.y, vx, vy) < 42
-        ) {
-          entered = true;
-          allPortalTimers.forEach((t) => t.remove());
-          this.state.isTrueRlyeh = true; // 기존 진엔딩 플래그 유지 시
-          this.physics.world.pause();
-          this.cameras.main.fadeOut(850, 4, 2, 10);
-          this.time.delayedCall(850, () => {
-            cleanupPortals();
-            this.buildAct2MythosWorld('OUTER_VOID');
-          });
-          return;
-        }
-      },
+    this.tweens.add({
+      targets: [portalOuter, portalInner],
+      scale: 1.08,
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
     });
-    allPortalTimers.push(portalCheckTimer);
+    portalObjs.push(portalOuter, portalInner, portalParticles, portalLabel);
 
-    // 5. 조건 충족 시 맵 북쪽 끝(700, 110)에 Tainted 포탈 생성
-    const isTaintedUnlocked =
-      GAME_CONFIG.DEBUG_UNLOCK_TAINTED ||
-      localStorage.getItem('culturist_act2_cleared') === 'true';
+    // 포탈이 1.8초에 걸쳐 서서히 실체화되며 열림
+    portalObjs.forEach((obj) => obj.setAlpha(0));
+    this.tweens.add({
+      targets: portalObjs,
+      alpha: 1,
+      duration: 1800,
+      ease: 'Cubic.easeOut',
+    });
 
+    // 4. [위쪽] 드림랜드 포탈 (DREAMLANDS)
+    // 4. [위쪽] 드림랜드 포탈 (DREAMLANDS - 천체/신기루 결계 업그레이드)
     if (isTaintedUnlocked) {
-      const tx = 700;
-      const ty = 110;
-
-      const tOuter = this.add
-        .circle(tx, ty, 40, 0x160a24, 0.9)
-        .setStrokeStyle(3, 0xa855f7, 0.95)
+      // 1) 바깥쪽 몽환 성운 오라
+      const tAstralAura = this.add
+        .circle(tx, ty, 52, 0x3b0764, 0.24)
+        .setStrokeStyle(1.5, 0xc084fc, 0.55)
         .setDepth(5);
 
-      const tInner = this.add
-        .circle(tx, ty, 24, 0x090414, 1)
-        .setStrokeStyle(2, 0xe2e8f0, 0.85)
+      // 2) 바깥으로 퍼져나가는 꿈의 파동 링 (보이드의 수축 링과 정반대 연출)
+      const tDreamRipple = this.add
+        .circle(tx, ty, 24, 0x000000, 0)
+        .setStrokeStyle(1.8, 0xe0f2fe, 0.5)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(6);
 
-      this.tweens.add({
-        targets: [tOuter, tInner],
-        scale: 1.1,
-        duration: 600,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
+      // 3) 서로 반대 방향으로 회전하는 이중 마름모 결계 (오쿠라누스/카다스 상징)
+      const tDiamondOuter = this.add
+        .rectangle(tx, ty, 54, 54)
+        .setStrokeStyle(1.8, 0xa855f7, 0.85)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setRotation(Math.PI / 4)
+        .setDepth(6);
 
+      const tDiamondInner = this.add
+        .rectangle(tx, ty, 38, 38)
+        .setStrokeStyle(1.5, 0x67e8f9, 0.8)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(6);
+
+      // 4) 중심 신기루 코어
+      const tCore = this.add
+        .circle(tx, ty, 22, 0x160a24, 0.95)
+        .setStrokeStyle(2.5, 0xf8fafc, 0.9)
+        .setDepth(7);
+
+      // 5) 포탈 원주를 감싸며 피어오르는 성운 파티클
       const tParticles = this.add
         .particles(tx, ty, 'px', {
-          color: [0xa855f7, 0xc084fc, 0xe2e8f0],
-          scale: { start: 2.2, end: 0 },
-          alpha: { start: 0.85, end: 0 },
-          speed: { min: 15, max: 45 },
+          emitZone: {
+            type: 'edge',
+            source: new Phaser.Geom.Circle(0, 0, 44),
+            quantity: 20,
+          },
+          speed: { min: 8, max: 26 },
           angle: { min: 0, max: 360 },
-          lifespan: 700,
+          tint: [0xc084fc, 0x67e8f9, 0xf8fafc, 0xe879f9],
+          scale: { start: 2.4, end: 0 },
+          alpha: { start: 0.85, end: 0 },
+          lifespan: { min: 800, max: 1300 },
           frequency: 45,
           blendMode: 'ADD',
         })
-        .setDepth(6);
+        .setDepth(7);
 
       const tLabel = this.add
-        .text(tx, ty - 58, '[ Gate of Slumber : Sacrifice 50% Max HP ]', {
+        .text(tx, ty - 64, '[ Gate of Slumber : Sacrifice 50% Max HP ]', {
           fontFamily: 'monospace',
           fontSize: '12px',
-          color: '#d8b4fe',
+          color: '#e9d5ff',
           stroke: '#000000',
           strokeThickness: 4,
         })
         .setOrigin(0.5)
         .setDepth(20);
 
-      allPortalObjs.push(tOuter, tInner, tParticles, tLabel);
-
-      const taintedCheckTimer = this.time.addEvent({
-        delay: 50,
-        loop: true,
-        callback: () => {
-          if (entered || !this.player || !this.player.active) return;
-
-          if (Phaser.Math.Distance.Between(this.player.x, this.player.y, tx, ty) <= 45) {
-            entered = true;
-            this.state.isTaintedAct2 = true;
-            this.state.isTrueRlyeh = false; // ★ 1. 진엔딩 플래그는 확실히 꺼두기
-            allPortalTimers.forEach((t) => t.remove());
-
-            // 입장 패널티: 최대 체력 절반 삭감 (최소 40 보장)
-            this.state.maxHp = Math.max(40, Math.floor(this.state.maxHp * 0.5));
-            this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-            this.updateHUD();
-
-            this.player.setVelocity(0, 0);
-            this.physics.world.pause();
-            this.cameras.main.shake(800, 0.03);
-            this.cameras.main.fade(700, 26, 0, 4);
-
-            this.time.delayedCall(750, () => {
-              cleanupPortals();
-              this.buildAct2MythosWorld('DREAMLANDS'); // ★ 2. 기존 true -> 'DREAMLANDS'로 변경
-            });
-          }
-        },
+      // 트윈 애니메이션: 성운 호흡 + 파문 확산 + 이중 마름모 역회전
+      this.tweens.add({
+        targets: tAstralAura,
+        scale: 1.12,
+        alpha: 0.14,
+        duration: 1600,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
       });
-      allPortalTimers.push(taintedCheckTimer);
+
+      this.tweens.add({
+        targets: tDreamRipple,
+        scale: 2.2,
+        alpha: 0,
+        duration: 1500,
+        repeat: -1,
+        ease: 'Cubic.easeOut',
+      });
+
+      this.tweens.add({
+        targets: tDiamondOuter,
+        angle: 360,
+        duration: 9000,
+        repeat: -1,
+        ease: 'Linear',
+      });
+
+      this.tweens.add({
+        targets: tDiamondInner,
+        angle: -360,
+        duration: 6500,
+        repeat: -1,
+        ease: 'Linear',
+      });
+
+      this.tweens.add({
+        targets: tCore,
+        scale: 1.08,
+        duration: 800,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+
+      portalObjs.push(
+        tAstralAura,
+        tDreamRipple,
+        tDiamondOuter,
+        tDiamondInner,
+        tCore,
+        tParticles,
+        tLabel
+      );
     }
 
-    this.hudGuide
-      .setText('A dimensional rift has opened. Step into the Abyssal Gate.')
-      .setColor('#6ee7b7');
-
+    // 5. [아래쪽] 아우터 보이드 포탈 (OUTER_VOID)
     if (hasTrueKey) {
-      // 1) 바깥쪽 은은한 보랏빛 중력장 오라
       const voidOuterAura = this.add
         .circle(vx, vy, 54, 0x3b0764, 0.22)
         .setStrokeStyle(1.5, 0x7e22ce, 0.45)
         .setDepth(14);
-
-      // 2) 안쪽으로 빨려 들어가는 수축 링
       const voidPulseRing = this.add
         .circle(vx, vy, 48, 0x000000, 0)
         .setStrokeStyle(2, 0xa855f7, 0.35)
         .setDepth(15);
-
-      // 3) 사건의 지평선 (순수 흑색 코어 + 얇은 보랏빛 윤곽)
       const voidCore = this.add
         .circle(vx, vy, 30, 0x000000, 0.96)
         .setStrokeStyle(2, 0x581c87, 0.85)
         .setDepth(16);
-
-      // 4) 블랙홀 흡입 파티클 (검정 + 짙은 보라 + 알파값 적용)
       const voidParticles = this.add
         .particles(vx, vy, 'px', {
           emitZone: {
@@ -8758,8 +9031,6 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
           blendMode: 'NORMAL',
         })
         .setDepth(15);
-
-      // 5) 포탈 라벨
       const voidLabel = this.add
         .text(vx, vy - 64, '[ Ultimate Gate : The Outer Void ]', {
           fontFamily: 'monospace',
@@ -8771,7 +9042,6 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         .setOrigin(0.5)
         .setDepth(20);
 
-      // 트윈 연출 (중력장 미세 호흡 + 수축 링)
       this.tweens.add({
         targets: voidOuterAura,
         scale: 1.12,
@@ -8781,7 +9051,6 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
-
       this.tweens.add({
         targets: voidPulseRing,
         scale: 0.45,
@@ -8790,15 +9059,87 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
         repeat: -1,
         ease: 'Cubic.easeIn',
       });
-
-      voidPortalElements = [
+      portalObjs.push(
         voidOuterAura,
         voidPulseRing,
         voidCore,
         voidParticles,
-        voidLabel,
-      ];
+        voidLabel
+      );
     }
+
+    // 6. 통합 포탈 진입 판정 타이머
+    const portalCheckTimer = this.time.addEvent({
+      delay: 50,
+      loop: true,
+      callback: () => {
+        if (!isPortalReady || entered || !this.player || !this.player.active) return;
+
+        const px = this.player.x;
+        const py = this.player.y;
+
+        // 중앙: Sunken R'lyeh
+        if (Phaser.Math.Distance.Between(px, py, bx, by) < 42) {
+          entered = true;
+          portalCheckTimer.remove();
+          this.state.isTaintedAct2 = false;
+          this.state.isTrueRlyeh = false;
+          this.physics.world.pause();
+          this.cameras.main.fadeOut(750, 2, 6, 23);
+          this.time.delayedCall(750, () => {
+            cleanupPortals();
+            this.buildAct2MythosWorld('NORMAL');
+          });
+          return;
+        }
+
+        // 위쪽: Dreamlands
+        if (
+          isTaintedUnlocked &&
+          Phaser.Math.Distance.Between(px, py, tx, ty) <= 45
+        ) {
+          entered = true;
+          portalCheckTimer.remove();
+          this.state.isTaintedAct2 = true;
+          this.state.isTrueRlyeh = false;
+
+          this.state.maxHp = Math.max(40, Math.floor(this.state.maxHp * 0.5));
+          this.state.hp = Math.min(this.state.hp, this.state.maxHp);
+          this.updateHUD();
+
+          this.player.setVelocity(0, 0);
+          this.physics.world.pause();
+          this.cameras.main.shake(800, 0.03);
+          this.cameras.main.fade(700, 26, 0, 4);
+          this.time.delayedCall(750, () => {
+            cleanupPortals();
+            this.buildAct2MythosWorld('DREAMLANDS');
+          });
+          return;
+        }
+
+        // 아래쪽: The Outer Void
+        if (
+          hasTrueKey &&
+          Phaser.Math.Distance.Between(px, py, vx, vy) < 42
+        ) {
+          entered = true;
+          portalCheckTimer.remove();
+          this.state.isTaintedAct2 = false;
+          this.state.isTrueRlyeh = true;
+          this.physics.world.pause();
+          this.cameras.main.fadeOut(850, 4, 2, 10);
+          this.time.delayedCall(850, () => {
+            cleanupPortals();
+            this.buildAct2MythosWorld('OUTER_VOID');
+          });
+        }
+      },
+    });
+
+    this.hudGuide
+      .setText('A dimensional rift has opened. Step into the Abyssal Gate.')
+      .setColor('#6ee7b7');
   }
 
   buildAct2MythosWorld(mode = 'NORMAL') {
