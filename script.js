@@ -1781,6 +1781,17 @@ class MainScene extends Phaser.Scene {
       this.slashCthulhuGamma(angle);
       return;
     }
+    
+    if (this.state.form === 'HASTUR' && this.state.awakeningPath === 'GAMMA') {
+  this.slashHasturGamma(angle);
+  return;
+}
+
+if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
+  this.slashCthughaGamma(angle);
+  return;
+}
+
 
     // 4. 공통 런지(돌진/반동) 및 초승달 궤적 + 기본 폼 판정
     const form = this.state.form;
@@ -2482,6 +2493,74 @@ class MainScene extends Phaser.Scene {
       }
     });
   }
+  
+  slashCthughaGamma(angle) {
+  const castDist = 145;
+  const cx = this.player.x + Math.cos(angle) * castDist;
+  const cy = this.player.y + Math.sin(angle) * castDist;
+  const blastRadius = 115;
+
+  // 1. 시전 반동 대신 짧은 전방 압력 & 카메라 쉐이크
+  this.cameras.main.shake(120, 0.012);
+
+  // 2. 태양 흑점 코어(검붉은 중심 + 주황/순백 외곽) 폭발 연출
+  const outerFlare = this.add
+    .circle(cx, cy, 24, 0xf97316, 0.55)
+    .setStrokeStyle(4, 0xfef08a, 1)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setDepth(14);
+
+  const darkCore = this.add
+    .circle(cx, cy, 16, 0x450a0a, 0.9)
+    .setStrokeStyle(2, 0xdc2626, 1)
+    .setDepth(15);
+
+  this.tweens.add({
+    targets: outerFlare,
+    scale: blastRadius / 24,
+    alpha: 0,
+    duration: 240,
+    ease: 'Cubic.easeOut',
+    onComplete: () => outerFlare.destroy(),
+  });
+
+  this.tweens.add({
+    targets: darkCore,
+    scale: 2.2,
+    alpha: 0,
+    duration: 200,
+    onComplete: () => darkCore.destroy(),
+  });
+
+  // 3. 범위 내 적 타격 + 화상 적중 시 연쇄 링 & 화염 장판 확정 생성
+  let triggeredZone = false;
+  [...this.enemies.getChildren()].forEach((e) => {
+    if (!e.active) return;
+    const dist = Phaser.Math.Distance.Between(cx, cy, e.x, e.y);
+    if (dist <= blastRadius + (e.isBoss ? 26 : 0)) {
+      const wasBurning = e.isBurning;
+      const ex = e.x;
+      const ey = e.y;
+
+      this.damageEnemy(e, 48, null, e.isWindingUp);
+
+      if (wasBurning) {
+        this.triggerCthughaRing({ active: true, x: ex, y: ey });
+        if (!triggeredZone) {
+          triggeredZone = true;
+          this.spawnCthughaFireZone(ex, ey, 85);
+        }
+      }
+      if (e.active) this.applyBurn(e);
+    }
+  });
+
+  // 4. 묵직한 단발 쿨다운 (380ms)
+  this.time.delayedCall(380, () => {
+    this.state.canSlash = true;
+  });
+}
+
 
   playNyarlaChaosClaw(angle) {
     const isNyarlaBeta = this.state.awakeningPath === 'BETA';
@@ -3008,6 +3087,14 @@ class MainScene extends Phaser.Scene {
           .setText(`[γ: Cthulhu] Abyssal Death Laser unlocked! Charge with bursts, then HOLD L-Click to unleash the mega beam. (DAMAGE x${st.gammaMult})`)
           .setColor('#5eead4');
       }
+      
+      } else if (form === 'CTHUGHA') {
+  this.cameras.main.flash(750, 249, 115, 22);
+  this.cameras.main.shake(600, 0.03);
+  this.hudGuide
+    .setText(`[γ: Cthugha] Solar Flare unlocked! Detonate burning foes to spawn searing fire zones. (DAMAGE x${st.gammaMult})`)
+    .setColor('#fb923c');
+}
           
        else {
         this.cameras.main.flash(750, 220, 38, 38);
