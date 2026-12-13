@@ -1,5 +1,5 @@
 /**
- * The Culturist (더 컬쳐리스트)
+ * The Culturist (더 컬쳐리스트) - 싸지방 프로젝트
  * Copyright (c) 2026 김채운 (音路michi / Michi_product). All rights reserved.
  * 
  * 본 소스 코드 및 에셋의 무단 복제, 수정, 배포, 역설계 및 상업적 이용을 금합니다.
@@ -1903,7 +1903,7 @@ class MainScene extends Phaser.Scene {
     }
 
     if (this.state.form === 'HASTUR' && this.state.awakeningPath === 'GAMMA') {
-      this.slashHasturGamma(angle);
+      this.startGammaCharge('HASTUR');
       return;
     }
 
@@ -1970,8 +1970,10 @@ class MainScene extends Phaser.Scene {
       this.handleCthulhuMegaBeam(time);
     } else if (type === 'THE FAITHLESS') {
       this.tickFaithlessGammaCharge(time, held);
-      } else if (type === 'CTHUGHA') {
+    } else if (type === 'CTHUGHA') {
       this.tickCthughaGammaCharge(time, held);
+    } else if (type === 'HASTUR') {
+      this.tickHasturGammaCharge(time, held);
     }
     // 추후 HASTUR, DAGON, NODENS 차징 연출도 여기에 분기 추가
   }
@@ -1998,7 +2000,10 @@ class MainScene extends Phaser.Scene {
       this.slashFaithlessJudgement(angle, held);
     } else if (type === 'CTHUGHA') {
       this.slashCthughaGamma(angle, held);
+    } else if (type === 'HASTUR') {
+      this.slashHasturGamma(angle, held);
     }
+
   }
 
   // 4) 강제 리셋 안전장치 (게임오버 / 일시정지 / 취소 시)
@@ -2320,12 +2325,86 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  slashHasturGamma(angle) {
-    const castRange = 260; // 낙뢰 사거리 (기존 채찍 210보다 넓게)
-    const strikeDmg = 55;  // 낙뢰 기본 데미지 (감마 배율 1.9x 별도 적용)
+  // [하스터-γ] 차징 중 뇌전 영역 스코프 & 범위 내 적 실시간 락온 표시
+  tickHasturGammaCharge(time, held) {
+    if (!this.gammaChargeGfx || !this.player || !this.player.active) return;
 
+    const maxCharge = 750;
+    const ratio = Phaser.Math.Clamp(held / maxCharge, 0, 1);
+    const isFull = ratio >= 1;
+    const castRange = Phaser.Math.Linear(260, 420, ratio);
 
-    // 2. 사거리 내 모든 적 탐색
+    this.gammaChargeGfx.clear();
+    if (held > 100) {
+      // 1) 플레이어 중심 뇌전 낙하 영역 외곽 링
+      this.gammaChargeGfx.lineStyle(
+        isFull ? 2.5 : 1.5,
+        isFull ? 0xfef08a : 0xfacc15,
+        0.35 + ratio * 0.4
+      );
+      this.gammaChargeGfx.strokeCircle(this.player.x, this.player.y, castRange);
+
+      // 2) 사거리 내 포착된 모든 적 발밑에 락온 삼각 인장 표시
+      const rot = time * 0.004;
+      this.enemies.getChildren().forEach((e) => {
+        if (!e.active) return;
+        const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y);
+        if (d <= castRange + (e.isBoss ? 28 : 0)) {
+          const r = e.isBoss ? 34 : 20;
+          this.gammaChargeGfx.lineStyle(2, isFull ? 0xffffff : 0xc084fc, 0.85);
+          this.gammaChargeGfx.beginPath();
+          for (let i = 0; i < 3; i++) {
+            const a = rot + (i * Math.PI * 2) / 3;
+            const px = e.x + Math.cos(a) * r;
+            const py = e.y + Math.sin(a) * r;
+            if (i === 0) this.gammaChargeGfx.moveTo(px, py);
+            else this.gammaChargeGfx.lineTo(px, py);
+          }
+          this.gammaChargeGfx.closePath().strokePath();
+        }
+      });
+    }
+
+    // 뇌전 스파크 응축
+    if (held > 120 && Math.random() < 0.5) {
+      const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const dist = 34 + ratio * 24;
+      const p = this.add
+        .circle(
+          this.player.x + Math.cos(a) * dist,
+          this.player.y + Math.sin(a) * dist,
+          isFull ? 3.8 : 2.5,
+          isFull ? 0xfef08a : 0xc084fc,
+          0.9
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: p,
+        x: this.player.x,
+        y: this.player.y,
+        alpha: 0,
+        scale: 0.2,
+        duration: 140,
+        onComplete: () => p.destroy(),
+      });
+    }
+
+    if (isFull && !this.state.gammaChargeNotified) {
+      this.state.gammaChargeNotified = true;
+      this.cameras.main.flash(100, 250, 204, 21);
+    }
+  }
+
+  // [하스터-γ] 홀드 시간 비례 광역 뇌전 낙하 & 감전 마비
+  slashHasturGamma(angle, held = 0) {
+    const ratio = held < 180 ? 0 : Phaser.Math.Clamp(held / 750, 0, 1);
+    const isFull = ratio >= 1;
+
+    const castRange = Phaser.Math.Linear(260, 420, ratio);
+    const strikeDmg = Math.round(Phaser.Math.Linear(55, 105, ratio));
+
     const targets = this.enemies
       .getChildren()
       .filter(
@@ -2335,58 +2414,57 @@ class MainScene extends Phaser.Scene {
           castRange + (e.isBoss ? 28 : 0)
       );
 
-    // 낙뢰 시각 연출 헬퍼 (하늘에서 수직 낙하)
     const dropLightning = (tx, ty) => {
       const boltGfx = this.add
         .graphics()
         .setDepth(16)
         .setBlendMode(Phaser.BlendModes.ADD);
 
-      const topY = ty - 260;
-      const segs = 6;
+      // ★ 수직 일직선 대신 상단 좌/우 비스듬한 하늘에서 대각선으로 내리꽂히도록 시작점 분산
+      const startX = tx + Phaser.Math.Between(-110, 110);
+      const startY = ty - (270 + ratio * 70);
+      const segs = 7;
 
       const drawBolt = (width, color, alpha, jitter) => {
         boltGfx.lineStyle(width, color, alpha);
-        boltGfx.beginPath().moveTo(tx + Phaser.Math.Between(-12, 12), topY);
+        boltGfx.beginPath().moveTo(startX, startY);
         for (let i = 1; i < segs; i++) {
           const t = i / segs;
-          const bx = tx + Phaser.Math.Between(-jitter, jitter);
-          const by = Phaser.Math.Linear(topY, ty, t);
+          const bx = Phaser.Math.Linear(startX, tx, t) + Phaser.Math.Between(-jitter, jitter);
+          const by = Phaser.Math.Linear(startY, ty, t);
           boltGfx.lineTo(bx, by);
         }
         boltGfx.lineTo(tx, ty).strokePath();
       };
 
-      drawBolt(6, 0xfacc15, 0.85, 16);
-      drawBolt(2.5, 0xffffff, 1, 8);
+      drawBolt(6 + ratio * 4, isFull ? 0xc084fc : 0xfacc15, 0.85, 26);
+      drawBolt(2.5 + ratio * 1.5, 0xffffff, 1, 14);
 
       this.tweens.add({
         targets: boltGfx,
         alpha: 0,
-        duration: 200,
+        duration: 210,
         onComplete: () => boltGfx.destroy(),
       });
 
-      // 착탄 지점 황금 충격파
       const impact = this.add
-        .circle(tx, ty, 12, 0xfef08a, 0.7)
+        .circle(tx, ty, 12 + ratio * 6, 0xfef08a, 0.75)
         .setStrokeStyle(2.5, 0xfacc15, 1)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(15);
 
       this.tweens.add({
         targets: impact,
-        scale: 3.2,
+        scale: 3.2 + ratio * 1.2,
         alpha: 0,
-        duration: 220,
+        duration: 230,
         ease: 'Cubic.easeOut',
         onComplete: () => impact.destroy(),
       });
     };
 
-    // 3. 타격 처리: 사거리 내 모든 적에게 낙뢰 + 감전 풀스택(3스택) 즉시 부여
     if (targets.length > 0) {
-      this.cameras.main.shake(120, 0.011);
+      this.cameras.main.shake(120 + ratio * 80, 0.011 + ratio * 0.008);
 
       targets.forEach((e) => {
         if (!e.active) return;
@@ -2394,23 +2472,23 @@ class MainScene extends Phaser.Scene {
         const ey = e.y;
         dropLightning(ex, ey);
 
-        // 본 낙뢰 타격 (전조 중이면 카운터 판정)
         this.damageEnemy(e, strikeDmg, null, e.isWindingUp);
 
-        // 살아남았다면 즉시 감전 3스택 부여 -> 마비 + 과전류 추가타(35) 발동
         if (e.active) {
           if (e.isParalyzed) {
-            // 이미 마비 중인 적에게도 과전류 추가타가 씹히지 않도록 즉시 추가타 적용
             this.damageEnemy(e, 35, null, false);
           } else {
             this.addShockStack(e, 3);
           }
-          // ★ 보스전(단일 대상) 공전 구체 3연타 & 3스택 천벌 기둥 발동!
           this.triggerHasturGammaBossBonus(e, targets.length > 1);
+        }
+
+        // 풀차지 시 각 착탄 지점에 황색 인장 연쇄 광역 폭발 추가
+        if (isFull) {
+          this.spawnMiniYellowSign(ex, ey, 85, 40);
         }
       });
     } else {
-      // 사거리 내 적이 없으면 마우스 방향(사거리 끝)에 빈 낙뢰 시전
       const worldPt = this.cameras.main.getWorldPoint(
         this.input.activePointer.x,
         this.input.activePointer.y
@@ -2419,14 +2497,13 @@ class MainScene extends Phaser.Scene {
         Phaser.Math.Distance.Between(this.player.x, this.player.y, worldPt.x, worldPt.y),
         castRange
       );
-      dropLightning(
-        this.player.x + Math.cos(angle) * dist,
-        this.player.y + Math.sin(angle) * dist
-      );
+      const bx = this.player.x + Math.cos(angle) * dist;
+      const by = this.player.y + Math.sin(angle) * dist;
+      dropLightning(bx, by);
+      if (isFull) this.spawnMiniYellowSign(bx, by, 85, 40);
     }
 
-    // 묵직한 마법 시전 쿨다운 (520ms)
-    this.time.delayedCall(520, () => {
+    this.time.delayedCall(ratio > 0 ? 580 : 480, () => {
       this.state.canSlash = true;
     });
   }
@@ -2604,7 +2681,7 @@ class MainScene extends Phaser.Scene {
             if (dist <= effectiveRange && diff <= effectiveArc) {
               hitEnemies.add(enemy);
               const isCounter = enemy.isWindingUp;
-              const hitDir = form === 'HASTUR' ? null : angle;
+              const hitDir = angle;
 
               this.damageEnemy(enemy, GAME_CONFIG.PLAYER.DAGGER_DAMAGE, hitDir, isCounter);
 
