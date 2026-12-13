@@ -1908,7 +1908,7 @@ class MainScene extends Phaser.Scene {
     }
 
     if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
-      this.slashCthughaGamma(angle);
+      this.startGammaCharge('CTHUGHA');
       return;
     }
 
@@ -1970,8 +1970,10 @@ class MainScene extends Phaser.Scene {
       this.handleCthulhuMegaBeam(time);
     } else if (type === 'THE FAITHLESS') {
       this.tickFaithlessGammaCharge(time, held);
+      } else if (type === 'CTHUGHA') {
+      this.tickCthughaGammaCharge(time, held);
     }
-    // 추후 HASTUR, CTHUGHA, THE FAITHLESS, DAGON, NODENS 차징 연출도 여기에 분기 추가
+    // 추후 HASTUR, DAGON, NODENS 차징 연출도 여기에 분기 추가
   }
 
   // 3) 마우스 뗄 때 차징 해방 (pointerup에서 호출)
@@ -1994,6 +1996,8 @@ class MainScene extends Phaser.Scene {
       });
     } else if (type === 'THE FAITHLESS') {
       this.slashFaithlessJudgement(angle, held);
+    } else if (type === 'CTHUGHA') {
+      this.slashCthughaGamma(angle, held);
     }
   }
 
@@ -2874,17 +2878,91 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  slashCthughaGamma(angle) {
-    const castDist = 145;
+  // [크투가-γ] 차징 중 전방 흑점/코로나 스코프 프리뷰 & 불티 응축
+  tickCthughaGammaCharge(time, held) {
+    if (!this.gammaChargeGfx || !this.player || !this.player.active) return;
+
+    const maxCharge = 800;
+    const ratio = Phaser.Math.Clamp(held / maxCharge, 0, 1);
+    const isFull = ratio >= 1;
+    const aim = this.getAimAngle();
+
+    const castDist = Phaser.Math.Linear(145, 235, ratio);
+    const previewRadius = Phaser.Math.Linear(115, 205, ratio);
+    const tx = this.player.x + Math.cos(aim) * castDist;
+    const ty = this.player.y + Math.sin(aim) * castDist;
+
+    this.gammaChargeGfx.clear();
+    if (held > 100) {
+      // 전방 폭발 범위 가이드
+      this.gammaChargeGfx.fillStyle(0xf97316, 0.08 + ratio * 0.12);
+      this.gammaChargeGfx.lineStyle(
+        isFull ? 2.5 : 1.5,
+        isFull ? 0xfef08a : 0xf97316,
+        0.4 + ratio * 0.45
+      );
+      this.gammaChargeGfx.strokeCircle(tx, ty, previewRadius);
+
+      // 조준점 흑점 코어 미리보기
+      this.gammaChargeGfx.fillStyle(0x09090b, 0.75);
+      this.gammaChargeGfx.fillCircle(tx, ty, 10 + ratio * 14);
+      this.gammaChargeGfx.lineStyle(2, isFull ? 0xffffff : 0xfef08a, 0.9);
+      this.gammaChargeGfx.strokeCircle(tx, ty, 10 + ratio * 14);
+    }
+
+    if (held > 120 && Math.random() < 0.5) {
+      const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const dist = 34 + ratio * 22;
+      const p = this.add
+        .circle(
+          this.player.x + Math.cos(a) * dist,
+          this.player.y + Math.sin(a) * dist,
+          isFull ? 3.8 : 2.5,
+          isFull ? 0xfef08a : 0xf97316,
+          0.9
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: p,
+        x: this.player.x,
+        y: this.player.y,
+        alpha: 0,
+        scale: 0.2,
+        duration: 140,
+        onComplete: () => p.destroy(),
+      });
+    }
+
+    if (isFull && !this.state.gammaChargeNotified) {
+      this.state.gammaChargeNotified = true;
+      this.cameras.main.flash(100, 249, 115, 22);
+    }
+  }
+
+  // [크투가-γ] 홀드 시간 비례 태양 코로나 폭발 및 화염 장판
+  slashCthughaGamma(angle, held = 0) {
+    const ratio = held < 180 ? 0 : Phaser.Math.Clamp(held / 800, 0, 1);
+    const isFull = ratio >= 1;
+
+    const castDist = Phaser.Math.Linear(145, 235, ratio);
     const cx = this.player.x + Math.cos(angle) * castDist;
     const cy = this.player.y + Math.sin(angle) * castDist;
-    const blastRadius = 115;
+    const blastRadius = Phaser.Math.Linear(115, 205, ratio);
+    const blastDmg = Math.round(Phaser.Math.Linear(48, 95, ratio));
 
-    // 1. 묵직한 카메라 쉐이크 + 태양 코로나 VFX 재생
-    this.cameras.main.shake(130, 0.014);
+    // 크투가 특유의 살짝 뒤로 밀리는 반동 연출 (차징 비례)
+    this.player.isLunging = true;
+    const recoil = Phaser.Math.Linear(180, 290, ratio);
+    this.player.setVelocity(Math.cos(angle + Math.PI) * recoil, Math.sin(angle + Math.PI) * recoil);
+    this.time.delayedCall(110, () => {
+      if (this.player) this.player.isLunging = false;
+    });
+
+    this.cameras.main.shake(130 + ratio * 80, 0.014 + ratio * 0.01);
     this.playSolarCoronaVFX(cx, cy, blastRadius);
 
-    // 2. 범위 내 적 타격 + 화상 적중 시 연쇄 링 & 화염 장판 확정 생성
     let triggeredZone = false;
     [...this.enemies.getChildren()].forEach((e) => {
       if (!e.active) return;
@@ -2894,21 +2972,25 @@ class MainScene extends Phaser.Scene {
         const ex = e.x;
         const ey = e.y;
 
-        this.damageEnemy(e, 48, null, e.isWindingUp);
+        this.damageEnemy(e, blastDmg, null, e.isWindingUp);
 
         if (wasBurning) {
           this.triggerCthughaRing({ active: true, x: ex, y: ey });
           if (!triggeredZone) {
             triggeredZone = true;
-            this.spawnCthughaFireZone(ex, ey, 85);
+            this.spawnCthughaFireZone(ex, ey, isFull ? 115 : 85);
           }
         }
         if (e.active) this.applyBurn(e);
       }
     });
 
-    // 3. 단발 쿨다운 (380ms)
-    this.time.delayedCall(380, () => {
+    // 풀차지 시 폭발 중심에 대형 화염 장판 확정 전개
+    if (isFull && !triggeredZone) {
+      this.spawnCthughaFireZone(cx, cy, 115);
+    }
+
+    this.time.delayedCall(ratio > 0 ? 480 : 380, () => {
       this.state.canSlash = true;
     });
   }
