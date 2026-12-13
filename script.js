@@ -657,14 +657,15 @@ class MainScene extends Phaser.Scene {
       lastSlashTime: 0,
       isTaintedAct2: false,
       isTrueRlyeh: false, // ★ 진엔딩 루트(황금 르뤼에) 진입 여부
-      cthulhuCharge: 0,         // 0 ~ 100 (버스트 타격 시 충전)
-      cthulhuMegaReady: false,  // 100 도달 시 대형 홀드 레이저 활성화
-      isCthulhuBeaming: false,  // 현재 레이저 발사 중 여부 (이속 보정용)
-      nyarlaCharge: 0,           // 0 ~ 100 (단타/중간 차징으로 충전)
-      nyarlaMegaReady: false,    // 100 도달 시 풀 차징(개안) 해금
-      nyarlaEyeCooldownUntil: 0, // 풀 차징 쿨타임 종료 시각
-      isNyarlaCharging: false,   // 현재 홀드 차징 중 여부
-      nyarlaChargeStart: 0,      // 차징 시작 타임스탬프
+      isGammaCharging: false,    // 공통 차징/채널링 활성 여부
+      gammaChargeStart: 0,       // 차징 시작 시각 (time.now)
+      gammaChargeNotified: false,// 풀차지 도달 알림 플래그
+      gammaCastType: '',         // 현재 시전 중인 신격 이름 ('NYARLATHOTEP', 'CTHULHU' 등)
+      cthulhuCharge: 0,
+      cthulhuMegaReady: false,
+      nyarlaCharge: 0,
+      nyarlaMegaReady: false,
+      nyarlaEyeCooldownUntil: 0,
     };
 
     this.state.isExAwakened = false;
@@ -743,6 +744,7 @@ class MainScene extends Phaser.Scene {
       this.state.isPaused = !this.state.isPaused;
 
       if (this.state.isPaused) {
+        this.resetGammaCastState(true);
         this.physics.world.isPaused = true;
         this.time.paused = true;
         this.tweens.pauseAll();
@@ -952,7 +954,7 @@ class MainScene extends Phaser.Scene {
 
     this.input.on('pointerup', (p) => {
       if (p.leftButtonReleased()) {
-        this.releaseNyarlaGammaCharge();
+        this.releaseGammaCharge();
       }
     });
 
@@ -1069,7 +1071,7 @@ class MainScene extends Phaser.Scene {
     });
 
     // ★ [니알라토텝 기본 기믹] 대시 사용 시 표식(chaosStacks)이 묻은 모든 적 즉시 일제 격발!
-    if (this.state.form === 'NYARLATHOTEP') {
+    if (this.state.form === 'NYARLATHOTEP' && !this.state.isGammaCharging) {
       const markedEnemies = this.enemies
         .getChildren()
         .filter((e) => e.active && e.chaosStacks && e.chaosStacks > 0);
@@ -1740,8 +1742,7 @@ class MainScene extends Phaser.Scene {
     }
     this.renderDynamicTentacles(time);
     this.renderChaosMarks(time); // ★ 적들에게 쌓인 혼돈 낙인 실시간 렌더링
-    this.handleCthulhuMegaBeam(time);
-    this.handleNyarlaGammaCharging(time);
+    this.updateGammaCharge(time);
 
     this.drawFormEyes();
 
@@ -1819,8 +1820,7 @@ class MainScene extends Phaser.Scene {
       const multiplier = speedMultipliers[this.state.form] || 1.0;
 
       const spd = GAME_CONFIG.PLAYER.SPEED * multiplier;
-      const isSlowCasting = this.state.isCthulhuBeaming || this.state.isNyarlaCharging;
-      const finalSpd = isSlowCasting ? spd * 0.65 : spd;
+      const finalSpd = this.state.isGammaCharging ? spd * 0.65 : spd;
 
       if (this.keys.A.isDown) vx = -finalSpd;
       else if (this.keys.D.isDown) vx = finalSpd;
@@ -1895,8 +1895,7 @@ class MainScene extends Phaser.Scene {
     if (this.state.form === 'CTHULHU' && this.state.awakeningPath === 'GAMMA') {
       // 대형 레이저 준비 상태면 홀드 채널링(update)에 맡기고 즉시 반환
       if (this.state.cthulhuMegaReady) {
-        this.state.canSlash = true;
-        return;
+        this.startGammaCharge('CTHULHU'); return;
       }
       this.slashCthulhuGamma(angle);
       return;
@@ -1913,7 +1912,7 @@ class MainScene extends Phaser.Scene {
     }
 
     if (this.state.form === 'NYARLATHOTEP' && this.state.awakeningPath === 'GAMMA') {
-      this.startNyarlaGammaCharge();
+      this.startGammaCharge('NYARLATHOTEP');
       return;
     }
 
@@ -1941,6 +1940,69 @@ class MainScene extends Phaser.Scene {
       this.state.canSlash = true;
     });
   }
+
+  // 1) 차징 시작
+  startGammaCharge(formKey) {
+    if (this.state.isGammaCharging) return;
+    this.state.isGammaCharging = true;
+    this.state.gammaChargeStart = this.time.now;
+    this.state.gammaChargeNotified = false;
+    this.state.gammaCastType = formKey;
+  }
+
+  // 2) 프레임별 차징 업데이트 (update 루프에서 호출)
+  updateGammaCharge(time) {
+    if (!this.state.isGammaCharging) return;
+
+    // 사망했거나 감마 상태가 풀렸으면 강제 초기화
+    if (this.state.isGameOver || this.state.awakeningPath !== 'GAMMA') {
+      this.resetGammaCastState(true);
+      return;
+    }
+
+    const held = time - this.state.gammaChargeStart;
+    const type = this.state.gammaCastType;
+
+    if (type === 'NYARLATHOTEP') {
+      this.tickNyarlaGammaCharge(time, held);
+    } else if (type === 'CTHULHU') {
+      this.handleCthulhuMegaBeam(time);
+    }
+    // 추후 HASTUR, CTHUGHA, THE FAITHLESS, DAGON, NODENS 차징 연출도 여기에 분기 추가
+  }
+
+  // 3) 마우스 뗄 때 차징 해방 (pointerup에서 호출)
+  releaseGammaCharge() {
+    if (!this.state.isGammaCharging) return;
+
+    const held = this.time.now - this.state.gammaChargeStart;
+    const type = this.state.gammaCastType;
+    const angle = this.getAimAngle();
+
+    this.resetGammaCastState(false); // 상태만 먼저 비우고 canSlash는 각 스킬 쿨타임이 복구
+
+    if (type === 'NYARLATHOTEP') {
+      this.fireNyarlaGammaRelease(angle, held);
+    } else if (type === 'CTHULHU') {
+      // 크툴루 대형 레이저는 홀드 종료 시 빔 정리 후 짧은 후딜 부여
+      if (this.cthulhuLaserGfx) this.cthulhuLaserGfx.clear();
+      this.time.delayedCall(200, () => {
+        this.state.canSlash = true;
+      });
+    }
+  }
+
+  // 4) 강제 리셋 안전장치 (게임오버 / 일시정지 / 취소 시)
+  resetGammaCastState(restoreSlash = true) {
+    this.state.isGammaCharging = false;
+    this.state.gammaChargeStart = 0;
+    this.state.gammaChargeNotified = false;
+    this.state.gammaCastType = '';
+    if (this.cthulhuLaserGfx) this.cthulhuLaserGfx.clear();
+    if (restoreSlash) this.state.canSlash = true;
+  }
+
+
 
   checkNodensUnlock() {
     if (this.state.form !== 'MORTAL CULTIST' || this.state.kills !== 0) return false;
@@ -3696,23 +3758,26 @@ class MainScene extends Phaser.Scene {
     this.updateHUD();
   }
 
-  // ★ [니알라토텝 전용 1] 혼돈의 낙인 중첩 (최대 스택 도달 시 즉시 과부하 폭발 추가!)
+  // ★ [니알라토텝 전용 1] 혼돈의 낙인 중첩 (최대 스택 도달 시 즉시 과부하 폭발, 시간 경과 시 자동 폭발 제거)
   addChaosMark(enemy, stacks = 1) {
     if (!enemy || !enemy.active) return;
 
     enemy.chaosStacks = (enemy.chaosStacks || 0) + stacks;
 
-    // 80킬 알파(-α) 각성 시 4스택, 기본은 5스택에 도달하면 2초를 기다리지 않고 즉시 과부하 대폭발!
+    // 80킬 알파(-α) 각성 시 4스택, 기본은 5스택에 도달하면 즉시 과부하 대폭발!
     const maxStackThreshold = this.state.isExAwakened ? 4 : 5;
     if (enemy.chaosStacks >= maxStackThreshold) {
-      this.detonateChaosMark(enemy, true); // 즉시 강화 폭발!
+      this.detonateChaosMark(enemy, true);
       return;
     }
 
-    // 2초간 추가 타격이 없으면 지연 폭발
+    // 4.5초간 추가 타격/기폭이 없으면 폭발 없이 조용히 표식만 소멸 (비자발적 처치 텔레포트 방지)
     if (enemy.chaosTimer) enemy.chaosTimer.remove();
-    enemy.chaosTimer = this.time.delayedCall(2000, () => {
-      this.detonateChaosMark(enemy, false);
+    enemy.chaosTimer = this.time.delayedCall(4500, () => {
+      if (enemy && enemy.active) {
+        enemy.chaosStacks = 0;
+        enemy.chaosTimer = null;
+      }
     });
   }
 
@@ -3934,9 +3999,8 @@ class MainScene extends Phaser.Scene {
     // 1. 폭주 스택/시간 갱신은 항상 실행
     this.addNyarlaCombo();
 
-    // ★ 2. 핵심 변경: 폭주(isChaos) 상태가 아닐 때는 강제 순간이동을 하지 않음!
-    // (단, 평상시 카운터/패링에 성공했다면 이동 없이 그 자리에서 표식만 즉시 격발시켜 보스전 딜링 유지)
-    if (!this.state.isChaos) {
+    // ★ 2. 폭주 상태가 아니거나 감마(-γ) 진화 상태일 때는 순간이동을 하지 않음
+    if (!this.state.isChaos || this.state.awakeningPath === 'GAMMA') {
       if (targetEnemy && targetEnemy.active && !isKill) {
         if (!targetEnemy.chaosStacks || targetEnemy.chaosStacks < 1) {
           targetEnemy.chaosStacks = 1;
@@ -4048,30 +4112,11 @@ class MainScene extends Phaser.Scene {
     this.cameras.main.shake(80, 0.014);
   }
 
-  // [니알라토텝-γ 1] 홀드 시작
-  startNyarlaGammaCharge() {
-    if (this.state.isNyarlaCharging) return;
-    this.state.isNyarlaCharging = true;
-    this.state.nyarlaChargeStart = this.time.now;
-  }
-
-  // [니알라토텝-γ 2] 홀드 중 크툴루-γ와 동일한 차징 오라 연출
-  handleNyarlaGammaCharging(time) {
-    if (!this.state.isNyarlaCharging) return;
-
-    const isGammaNyarla =
-      this.state.form === 'NYARLATHOTEP' && this.state.awakeningPath === 'GAMMA';
-    if (!isGammaNyarla || this.state.isDashing || this.state.isGameOver) {
-      this.state.isNyarlaCharging = false;
-      this.state.canSlash = true;
-      return;
-    }
-
-    const held = time - this.state.nyarlaChargeStart;
+  // [니알라토텝-γ] 차징 중 수렴 파티클 & 풀차지 알림 (updateGammaCharge에서 호출)
+  tickNyarlaGammaCharge(time, held) {
     const onCooldown = time < this.state.nyarlaEyeCooldownUntil;
     const canFullEye = this.state.nyarlaMegaReady && !onCooldown;
 
-    // 차징 중 간헐적 보랏빛 수렴 입자 (크툴루 차징 감각)
     if (held > 140 && Math.random() < 0.45) {
       const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
       const dist = canFullEye && held >= 620 ? 54 : 36;
@@ -4097,21 +4142,14 @@ class MainScene extends Phaser.Scene {
       });
     }
 
-    // 풀 차징 임계점(650ms) 도달 순간 플래시 알림
-    if (canFullEye && held >= 650 && !this.state.nyarlaFullNotified) {
-      this.state.nyarlaFullNotified = true;
+    if (canFullEye && held >= 650 && !this.state.gammaChargeNotified) {
+      this.state.gammaChargeNotified = true;
       this.cameras.main.flash(110, 233, 213, 255);
     }
   }
 
-  // [니알라토텝-γ 3] 클릭 해제 시 홀드 시간에 따른 3단계 공격 발동
-  releaseNyarlaGammaCharge() {
-    if (!this.state.isNyarlaCharging) return;
-    this.state.isNyarlaCharging = false;
-    this.state.nyarlaFullNotified = false;
-
-    const held = this.time.now - this.state.nyarlaChargeStart;
-    const angle = this.getAimAngle();
+  // [니알라토텝-γ] 홀드 해제 시 단계별 스킬 발동 (releaseGammaCharge에서 호출)
+  fireNyarlaGammaRelease(angle, held) {
     const onCooldown = this.time.now < this.state.nyarlaEyeCooldownUntil;
     const canFullEye = this.state.nyarlaMegaReady && !onCooldown;
 
@@ -4160,9 +4198,7 @@ class MainScene extends Phaser.Scene {
         for (let i = 0; i <= segs; i++) {
           const t = i / segs;
           const dist = 12 + t * curLen;
-          // S자 굴곡 (sin 1주기)
           const sCurve = Math.sin(t * Math.PI * 2 - p * 3) * (13 * Math.sin(t * Math.PI));
-          // 근부는 두껍고(11px), 끝으로 갈수록 0px로 뾰족해지는 테이퍼링
           const halfW = Math.pow(1 - t, 1.35) * 11 * Math.max(0.3, ext);
 
           const cx = this.player.x + Math.cos(angle) * dist + Math.cos(perp) * sCurve;
@@ -4176,7 +4212,6 @@ class MainScene extends Phaser.Scene {
         gfx.fillStyle(0xc084fc, 0.85).fillPoints(poly, true);
         gfx.lineStyle(2, 0xf3e8ff, 0.95).strokePoints(poly, true);
 
-        // 전진 구간 타격 판정
         if (p <= 0.65) {
           [...this.enemies.getChildren()].forEach((e) => {
             if (!e.active || hitSet.has(e)) return;
@@ -4186,9 +4221,9 @@ class MainScene extends Phaser.Scene {
             const side = Math.abs(vx * -Math.sin(angle) + vy * Math.cos(angle));
             if (proj >= 0 && proj <= curLen + 18 && side <= 26 + (e.isBoss ? 22 : 0)) {
               hitSet.add(e);
-              this.damageEnemy(e, 34, angle, e.isWindingUp);
+              this.damageEnemy(e, 44, angle, e.isWindingUp);
               if (e.active) this.addChaosMark(e, 1);
-              this.gainNyarlaCharge(14);
+              this.gainNyarlaCharge(18);
             }
           });
         }
@@ -4197,7 +4232,7 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  // [중간 차징] 양옆 + 정면 3방향 촉수가 안쪽으로 오므라들며 잡아먹는 포식 공격
+  // [중간 차징] 양옆 + 정면 3방향 촉수 포식 (중앙 집중 저작 시 추가타)
   fireNyarlaGammaDevour(angle) {
     const reach = 195;
     const biteX = this.player.x + Math.cos(angle) * (reach * 0.72);
@@ -4215,12 +4250,11 @@ class MainScene extends Phaser.Scene {
       onUpdate: (tw) => {
         if (!gfx.active || !this.player || !this.player.active) return;
         const p = tw.getValue();
-        // 초반에 크게 벌렸다가(0 -> 0.45) 정면 초점으로 턱처럼 맞물림(0.45 -> 1.0)
         const openFactor = p < 0.45 ? p / 0.45 : 1 - (p - 0.45) / 0.55;
         const alpha = p > 0.75 ? (1 - p) / 0.25 : 1;
 
         gfx.clear();
-        const tentacleDirs = [-1, 0, 1]; // 좌측 턱, 중앙 송곳니, 우측 턱
+        const tentacleDirs = [-1, 0, 1];
 
         tentacleDirs.forEach((dir) => {
           const segs = 14;
@@ -4232,7 +4266,6 @@ class MainScene extends Phaser.Scene {
           for (let i = 0; i <= segs; i++) {
             const t = i / segs;
             const dist = 14 + t * reach * Math.min(1, p * 1.6);
-            // 끝부분이 중앙(angle) 쪽으로 갈고리처럼 휘어져 맞물리는 곡선
             const hookBend = -dir * Math.pow(t, 2) * (38 * (1 - openFactor * 0.65));
             const halfW = Math.pow(1 - t, 1.25) * (dir === 0 ? 11 : 13) * alpha;
 
@@ -4248,20 +4281,28 @@ class MainScene extends Phaser.Scene {
           gfx.lineStyle(2.2, 0xf3e8ff, 0.95 * alpha).strokePoints(poly, true);
         });
 
-        // 턱이 맞물리는 시점(p >= 0.45)에 포식 범위 타격
         if (p >= 0.45 && p <= 0.75) {
           [...this.enemies.getChildren()].forEach((e) => {
             if (!e.active || hitSet.has(e)) return;
             const d = Phaser.Math.Distance.Between(biteX, biteY, e.x, e.y);
             if (d <= 88 + (e.isBoss ? 24 : 0)) {
               hitSet.add(e);
+              const isCoreBite = d <= 46 + (e.isBoss ? 20 : 0);
               const pullAngle = e.isBoss ? null : Phaser.Math.Angle.Between(e.x, e.y, biteX, biteY);
-              this.damageEnemy(e, 58, pullAngle, e.isWindingUp);
+
+              // 기본 포식 타격 (72)
+              this.damageEnemy(e, 72, pullAngle, e.isWindingUp);
+
+              // 3방향 촉수가 맞물리는 중심부(Core) 적중 시 추가 씹기 피해 (+45)
+              if (e.active && isCoreBite) {
+                this.damageEnemy(e, 45, null, false);
+              }
+
               if (e.active) {
-                this.addChaosMark(e, 2);
+                this.addChaosMark(e, isCoreBite ? 3 : 2);
                 if (e.chaosStacks >= 2) this.detonateChaosMark(e, true);
               }
-              this.gainNyarlaCharge(22);
+              this.gainNyarlaCharge(30);
             }
           });
         }
@@ -4270,11 +4311,11 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  // [풀 차징] 진화 연출의 거대 보랏빛 마안 개안 -> 화면 전 범위 섬멸 + 쿨타임 적용
+  // [풀 차징] 진화 연출의 거대 보랏빛 마안 개안 -> 화면 전 범위 섬멸 (단일 대상 집중 응시 보정)
   fireNyarlaGammaChaosEye() {
     this.state.nyarlaCharge = 0;
     this.state.nyarlaMegaReady = false;
-    this.state.nyarlaEyeCooldownUntil = this.time.now + 12000; // 12초 전용 쿨타임
+    this.state.nyarlaEyeCooldownUntil = this.time.now + 10000; // 10초 쿨타임
 
     const cx = this.cameras.main.centerX;
     const cy = this.cameras.main.centerY;
@@ -4282,7 +4323,6 @@ class MainScene extends Phaser.Scene {
     this.cameras.main.flash(320, 192, 132, 252);
     this.cameras.main.shake(420, 0.025);
 
-    // 반투명 프로시저럴 마안 그래픽 (화면 좌표계 고정)
     const eyeGfx = this.add
       .graphics()
       .setScrollFactor(0)
@@ -4297,19 +4337,16 @@ class MainScene extends Phaser.Scene {
       onUpdate: (tw) => {
         if (!eyeGfx.active) return;
         const p = tw.getValue();
-        // 빠르게 눈을 부릅떴다가 서서히 감기며 페이드 아웃
         const openScale = p < 0.25 ? p / 0.25 : 1;
         const fade = p > 0.6 ? (1 - p) / 0.4 : 1;
 
         eyeGfx.clear();
 
-        // 1) 거대 외곽 홍채 타원 (알파값 은은하게 유지)
         eyeGfx.fillStyle(0x9333ea, 0.22 * fade);
         eyeGfx.fillEllipse(cx, cy, 560, 240 * openScale);
         eyeGfx.lineStyle(4, 0xe9d5ff, 0.48 * fade);
         eyeGfx.strokeEllipse(cx, cy, 560, 240 * openScale);
 
-        // 2) 내부 공허 동공 원 + 세로로 찢어진 마안 슬릿
         eyeGfx.fillStyle(0x3b0764, 0.34 * fade);
         eyeGfx.fillCircle(cx, cy, 96 * openScale);
 
@@ -4319,14 +4356,21 @@ class MainScene extends Phaser.Scene {
       onComplete: () => eyeGfx.destroy(),
     });
 
-    // 현재 카메라 뷰포트(화면 전 범위) 내 모든 적 일괄 타격 + 낙인 3스택
     const view = this.cameras.main.worldView;
-    [...this.enemies.getChildren()].forEach((e) => {
+    const visibleEnemies = this.enemies
+      .getChildren()
+      .filter((e) => e.active && Phaser.Geom.Rectangle.Contains(view, e.x, e.y));
+
+    const isFocusedGaze = visibleEnemies.length === 1;
+    const baseEyeDmg = isFocusedGaze ? 200 : 135;
+
+    visibleEnemies.forEach((e) => {
       if (!e.active) return;
-      if (Phaser.Geom.Rectangle.Contains(view, e.x, e.y)) {
-        this.damageEnemy(e, 95, null, e.isWindingUp);
-        if (e.active) {
-          this.addChaosMark(e, 3);
+      this.damageEnemy(e, baseEyeDmg, null, e.isWindingUp);
+      if (e.active) {
+        this.addChaosMark(e, 4);
+        if (isFocusedGaze && e.active) {
+          this.detonateChaosMark(e, true);
         }
       }
     });
@@ -4478,7 +4522,6 @@ class MainScene extends Phaser.Scene {
 
   // [일반 공격] 버스트형 데스레이저 (중앙 메인 1가닥 + 양옆 부채꼴 왕복 2가닥)
   slashCthulhuGamma(initialAngle) {
-    this.state.isCthulhuBeaming = true;
 
     const beamLen = 1150;
     const duration = 520;
@@ -4507,7 +4550,6 @@ class MainScene extends Phaser.Scene {
         ) {
           t.stop();
           burstGfx.destroy();
-          this.state.isCthulhuBeaming = false;
           this.state.canSlash = true;
           return;
         }
@@ -4543,7 +4585,6 @@ class MainScene extends Phaser.Scene {
       },
       onComplete: () => {
         if (burstGfx.active) burstGfx.destroy();
-        this.state.isCthulhuBeaming = false;
         // 버스트 종료 후 짧은 후딜(220ms)
         this.time.delayedCall(220, () => {
           this.state.canSlash = true;
@@ -4552,24 +4593,15 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  // [풀차지 전용] 홀드 채널링 대형 레이저 (게이지 소모에 따라 점점 가늘어짐)
+  // [크툴루-γ] 풀차지 홀드 채널링 대형 레이저 (updateGammaCharge에서 호출)
   handleCthulhuMegaBeam(time) {
     if (!this.cthulhuLaserGfx) return;
 
-    const isGammaCthulhu =
-      this.state.form === 'CTHULHU' && this.state.awakeningPath === 'GAMMA';
-    const isHolding =
-      this.input.activePointer.leftButtonDown() &&
-      !this.state.isDashing &&
-      !this.state.isGameOver;
-
-    if (!isGammaCthulhu || !this.state.cthulhuMegaReady || !isHolding) {
-      this.cthulhuLaserGfx.clear();
-      if (this.state.cthulhuMegaReady) this.state.isCthulhuBeaming = false;
+    // 대시 중이거나 게이지가 없으면 레이저 종료
+    if (!this.state.cthulhuMegaReady) {
+      this.resetGammaCastState(true);
       return;
     }
-
-    this.state.isCthulhuBeaming = true;
 
     // 약 2.2초 동안 100 -> 0 소모
     const dt = this.game.loop.delta || 16.6;
@@ -4586,12 +4618,12 @@ class MainScene extends Phaser.Scene {
     this.cthulhuLaserGfx.clear();
     this.drawCthulhuLaser(this.cthulhuLaserGfx, ox, oy, aim, beamLen, beamScale, 1.0);
 
-    // 70ms 간격 대형 분쇄 다단히트 + 미세한 화면 진동
+    // 70ms 간격 대형 분쇄 다단히트 + 화면 진동
     if (!this.lastMegaLaserTick || time - this.lastMegaLaserTick >= 70) {
       this.lastMegaLaserTick = time;
       this.cameras.main.shake(65, 0.005 + ratio * 0.006);
       const hitHalfWidth = 14 * beamScale;
-      const tickDmg = Math.round(14 + ratio * 14); // 굵을수록 더 아픔 (28 -> 14)
+      const tickDmg = Math.round(14 + ratio * 14);
       this.hitEnemiesAlongLaser(ox, oy, aim, beamLen, hitHalfWidth, tickDmg, 0);
     }
 
@@ -4599,11 +4631,8 @@ class MainScene extends Phaser.Scene {
     if (this.state.cthulhuCharge <= 0) {
       this.state.cthulhuCharge = 0;
       this.state.cthulhuMegaReady = false;
-      this.state.isCthulhuBeaming = false;
-      this.cthulhuLaserGfx.clear();
+      this.resetGammaCastState(false);
 
-      // 소진 직후 0.25초 보호 딜레이 (손을 미처 못 떼도 오발 방지)
-      this.state.canSlash = false;
       this.time.delayedCall(250, () => {
         this.state.canSlash = true;
       });
@@ -5875,6 +5904,7 @@ class MainScene extends Phaser.Scene {
     // 4. 니알라토텝 (NYARLATHOTEP) : 서로 교차하며 유영하는 이중 그림자 칼날 꼬리
     // ========================================================================
     if (form === 'NYARLATHOTEP') {
+      const isGamma = this.state.awakeningPath === 'GAMMA';
       const isChaos = this.state.isChaos;
       const backAngle = this.player.rotation + Math.PI;
       const segs = 18;
@@ -8151,9 +8181,7 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  // --------------------------------------------------------------------------
-  // [패턴 1] 환영 교차 돌진 (P1: 본체+환영1 1회 / P2: 본체+환영2 2연속)
-  // --------------------------------------------------------------------------
+  // [패턴 1] 환영 교차 돌진 (P1: 2체 1회 / P2: 2체 2연속)
   oukPattern1_PhantomDash(isP2, rem) {
     if (!this.boss || !this.boss.active || this.state.isGameOver) return;
     if (rem <= 0) {
@@ -8162,13 +8190,12 @@ class MainScene extends Phaser.Scene {
       return;
     }
 
-    const totalCount = isP2 ? 3 : 2;
+    const totalCount = 2; // ★ P1·P2 모두 본체 1 + 환영 1로 시인성 확보
     const baseAngle = Phaser.Math.FloatBetween(0, Math.PI * 2);
     const radius = 290;
     const actors = [];
     const warns = [];
 
-    // 본체 + 환영 배치
     for (let i = 0; i < totalCount; i++) {
       const a = baseAngle + (i * Math.PI * 2) / totalCount;
       const sx = Phaser.Math.Clamp(this.player.x + Math.cos(a) * radius, 80, 1320);
@@ -8177,7 +8204,7 @@ class MainScene extends Phaser.Scene {
 
       if (i === 0) {
         this.boss.setPosition(sx, sy).setRotation(aim);
-        this.boss.isWindingUp = true; // 본체 전조 카운터 가능
+        this.boss.isWindingUp = true;
         actors.push({ sprite: this.boss, angle: aim, isReal: true });
       } else {
         const clone = this.add
@@ -8211,7 +8238,6 @@ class MainScene extends Phaser.Scene {
         if (isReal) {
           sprite.setVelocity(Math.cos(angle) * dashSpd, Math.sin(angle) * dashSpd);
         } else if (sprite.active) {
-          // 환영도 직선 돌진하며 경로상 플레이어에게 피해
           const tx = sprite.x + Math.cos(angle) * 480;
           const ty = sprite.y + Math.sin(angle) * 480;
           let hitPlayer = false;
@@ -8242,13 +8268,11 @@ class MainScene extends Phaser.Scene {
     });
   }
 
-  // --------------------------------------------------------------------------
-  // [패턴 2] 거울상 포위 사격 (P1: 3체 3갈래 / P2: 4체 5갈래 2연사)
-  // --------------------------------------------------------------------------
+  // [패턴 2] 거울상 포위 사격 (P1: 2체 2갈래 / P2: 3체 3갈래 2연사)
   oukPattern2_MirageRing(isP2) {
     if (!this.boss || !this.boss.active) return;
 
-    const count = isP2 ? 4 : 3;
+    const count = isP2 ? 3 : 2; // ★ 환영 수 축소 (4->3, 3->2)
     const radius = 270;
     const startAngle = Phaser.Math.FloatBetween(0, Math.PI * 2);
     const ringActors = [];
@@ -8275,9 +8299,9 @@ class MainScene extends Phaser.Scene {
     }
 
     const waves = isP2 ? 2 : 1;
-    // P2는 정중앙(0)을 비운 4갈래로 사격해 미세 스텝 회피 공간 확보
-    const spreads = isP2 ? [-0.32, -0.11, 0.11, 0.32] : [-0.24, 0, 0.24];
-    const actorStagger = isP2 ? 260 : 0; // P2는 0.26초 간격으로 시계방향 순차 발사
+    // ★ 탄환 갈래 수 축소 (P1: 2갈래, P2: 3갈래)
+    const spreads = isP2 ? [-0.24, 0, 0.24] : [-0.14, 0.14];
+    const actorStagger = isP2 ? 260 : 0;
     const waveInterval = isP2 ? 1150 : 480;
 
     for (let w = 0; w < waves; w++) {
@@ -8319,7 +8343,7 @@ class MainScene extends Phaser.Scene {
   oukPattern3_AfterimageBarrage(isP2) {
     if (!this.boss || !this.boss.active) return;
 
-    const blinkCount = isP2 ? 5 : 3;
+    const blinkCount = isP2 ? 4 : 3;
     const blinkDelay = isP2 ? 170 : 230;
     const afterimages = [];
 
@@ -8792,7 +8816,7 @@ class MainScene extends Phaser.Scene {
   triggerGameOver() {
     this.state.isGameOver = true;
     this.physics.world.isPaused = true;
-    if (this.cthulhuLaserGfx) this.cthulhuLaserGfx.clear();
+    this.resetGammaCastState(false);
 
     //this.time.paused = true;
     this.player.setTint(0x4a0008);
@@ -9278,7 +9302,7 @@ class MainScene extends Phaser.Scene {
         .setDepth(7);
 
       const tLabel = this.add
-        .text(tx, ty - 64, '[ Gate of Slumber : Sacrifice 50% Max HP ]', {
+        .text(tx, ty - 64, '[ Gate of Slumber : Sacrifice 35% Max HP ]', {
           fontFamily: 'monospace',
           fontSize: '12px',
           color: '#e9d5ff',
@@ -9456,7 +9480,7 @@ class MainScene extends Phaser.Scene {
           this.state.isTaintedAct2 = true;
           this.state.isTrueRlyeh = false;
 
-          this.state.maxHp = Math.max(40, Math.floor(this.state.maxHp * 0.5));
+          this.state.maxHp = Math.max(40, Math.floor(this.state.maxHp * 0.65));
           this.state.hp = Math.min(this.state.hp, this.state.maxHp);
           this.updateHUD();
 
@@ -9551,7 +9575,7 @@ class MainScene extends Phaser.Scene {
         particles: [0xffffff, 0xe2e8f0, 0xc4b5fd],
         title: 'ACT II [DREAMLANDS] : Unknown Kadath\nTHE DREAMLANDS',
         titleColor: '#e2e8f0',
-        guide: '[THE DREAMLANDS] Half your vitality remains in the waking world. Survive for Gamma Awakening.',
+        guide: '[THE DREAMLANDS] A third of your vitality remains in the waking world. Survive for Gamma Awakening.',
       },
       OUTER_VOID: {
         bgHex: '#04020a',
