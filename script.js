@@ -946,6 +946,14 @@ class MainScene extends Phaser.Scene {
     //this.input.on('pointerdown', (p) => p.rightButtonDown() ? this.performParry() : this.performDaggerSlash() );
 
     this.input.on('pointerdown', (p) => {
+      const isDagonGamma =
+        this.state.form === 'DAGON' && this.state.awakeningPath === 'GAMMA';
+
+      if (isDagonGamma) {
+        if (p.leftButtonDown()) this.performDaggerSlash();
+        return; // 우클릭 및 패링 완전 차단
+      }
+
       if (p.rightButtonDown() || this.state.form === 'DAGON') {
         this.performParry();
       } else {
@@ -1917,6 +1925,11 @@ class MainScene extends Phaser.Scene {
       return;
     }
 
+    if (this.state.form === 'DAGON' && this.state.awakeningPath === 'GAMMA') {
+      this.startGammaCharge('DAGON');
+      return;
+    }
+
 
     // 4. 공통 런지(돌진/반동) 및 초승달 궤적 + 기본 폼 판정
     const form = this.state.form;
@@ -1949,6 +1962,7 @@ class MainScene extends Phaser.Scene {
     this.state.gammaChargeStart = this.time.now;
     this.state.gammaChargeNotified = false;
     this.state.gammaCastType = formKey;
+    this.state.dagonPulseCount = 0;
   }
 
   // 2) 프레임별 차징 업데이트 (update 루프에서 호출)
@@ -1974,6 +1988,8 @@ class MainScene extends Phaser.Scene {
       this.tickCthughaGammaCharge(time, held);
     } else if (type === 'HASTUR') {
       this.tickHasturGammaCharge(time, held);
+    } else if (type === 'DAGON') {
+      this.tickDagonGammaCharge(time, held);
     }
     // 추후 HASTUR, DAGON, NODENS 차징 연출도 여기에 분기 추가
   }
@@ -2002,6 +2018,8 @@ class MainScene extends Phaser.Scene {
       this.slashCthughaGamma(angle, held);
     } else if (type === 'HASTUR') {
       this.slashHasturGamma(angle, held);
+    } else if (type === 'DAGON') {
+      this.releaseDagonGamma(angle, held);
     }
 
   }
@@ -3213,6 +3231,7 @@ class MainScene extends Phaser.Scene {
   }
 
   performParry() {
+    if (this.state.form === 'DAGON' && this.state.awakeningPath === 'GAMMA') return;
     if (!this.state.canParry) return;
     this.state.isParrying = true;
     this.state.canParry = false;
@@ -3735,6 +3754,12 @@ class MainScene extends Phaser.Scene {
         this.hudGuide
           .setText(`[γ: Nyarlathotep] Tapered Tentacles & Chaos Eye unlocked! Tap to pierce, hold to devour or open the all-seeing eye. (DAMAGE x${st.gammaMult})`)
           .setColor('#e9d5ff');
+      } else if (form === 'DAGON') {
+        this.cameras.main.flash(750, 45, 212, 191);
+        this.cameras.main.shake(600, 0.03);
+        this.hudGuide
+          .setText(`[γ: Dagon] Parry forsaken. Tap to fire ice shards, hold to pulse tidal waves and shatter projectiles! (DAMAGE x${st.gammaMult})`)
+          .setColor('#2dd4bf');
       }
 
 
@@ -5341,6 +5366,189 @@ class MainScene extends Phaser.Scene {
 
       // 영문 선언 배너
       this.showAwakeningBanner('BARRIER OF THE ABYSS\n[ Dagon ]', '#38bdf8', '#082f49');
+    });
+  }
+
+  // [다곤-γ 1] 차징 중 최대 3회 팽창 파동 발동 + 스코프 프리뷰
+  tickDagonGammaCharge(time, held) {
+    if (!this.gammaChargeGfx || !this.player || !this.player.active) return;
+
+    // 250ms, 550ms, 850ms 도달 시마다 점점 커지는 파동 공격 1회씩 발동 (최대 3회)
+    const thresholds = [250, 550, 850];
+    const pulseRadii = [130, 195, 265];
+    const pulseDmgs = [24, 34, 46];
+
+    const currentPulses = this.state.dagonPulseCount || 0;
+    if (currentPulses < 3 && held >= thresholds[currentPulses]) {
+      const idx = currentPulses;
+      this.state.dagonPulseCount = idx + 1;
+      this.emitDagonChargePulse(pulseRadii[idx], pulseDmgs[idx], idx + 1);
+    }
+
+    // 현재 확보된 해방 범위 프리뷰 표시
+    const stage = this.state.dagonPulseCount || 0;
+    const previewR = stage > 0 ? pulseRadii[stage - 1] : 110;
+    const isMax = stage >= 3;
+
+    this.gammaChargeGfx.clear();
+    if (held > 100) {
+      this.gammaChargeGfx.fillStyle(0x2dd4bf, 0.06 + stage * 0.04);
+      this.gammaChargeGfx.lineStyle(
+        isMax ? 2.5 : 1.5,
+        isMax ? 0xffffff : 0x67e8f9,
+        0.35 + stage * 0.18
+      );
+      this.gammaChargeGfx.strokeCircle(this.player.x, this.player.y, previewR);
+    }
+
+    if (isMax && !this.state.gammaChargeNotified) {
+      this.state.gammaChargeNotified = true;
+      this.cameras.main.flash(100, 103, 232, 249);
+    }
+  }
+
+  // [다곤-γ 2] 차징 단계별 수압 팽창 파동 연출 & 타격
+  emitDagonChargePulse(radius, dmg, stage) {
+    const px = this.player.x;
+    const py = this.player.y;
+
+    const ring = this.add
+      .circle(px, py, 20, 0x0ea5e9, 0.28 + stage * 0.06)
+      .setStrokeStyle(2 + stage, stage === 3 ? 0xffffff : 0x67e8f9, 0.95)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(12);
+
+    this.tweens.add({
+      targets: ring,
+      scale: radius / 20,
+      alpha: 0,
+      duration: 280,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+
+    this.cameras.main.shake(70 + stage * 25, 0.005 + stage * 0.003);
+
+    [...this.enemies.getChildren()].forEach((e) => {
+      if (!e || !e.active) return;
+      const dist = Phaser.Math.Distance.Between(px, py, e.x, e.y);
+      if (dist <= radius + (e.isBoss ? 24 : 0)) {
+        const pushAngle = Phaser.Math.Angle.Between(px, py, e.x, e.y);
+        this.damageEnemy(e, dmg, pushAngle, false);
+      }
+    });
+  }
+
+  // [다곤-γ 3] 클릭 해제 분기 (단타 얼음 파편 4발 vs 차징 투사체 소거 + 전방위 난사)
+  releaseDagonGamma(angle, held) {
+    const stage = this.state.dagonPulseCount || 0;
+    this.state.dagonPulseCount = 0;
+
+    // 1) 짧은 단타 (파동 0회 & 250ms 미만): 조준 방향으로 얼음 파편 4발 발사
+    if (stage === 0 && held < 250) {
+      const offsets = [-0.21, -0.07, 0.07, 0.21];
+      offsets.forEach((off) => {
+        this.spawnDagonIceShard(this.player.x, this.player.y, angle + off, 540);
+      });
+
+      this.time.delayedCall(260, () => {
+        this.state.canSlash = true;
+      });
+      return;
+    }
+
+    // 2) 차징 해제 (파동 횟수 1~3에 비례한 범위 내 투사체 제거 + 광역 딜 + 전방위 파편 발사)
+    const releaseRadii = [130, 195, 265];
+    const releaseDmgs = [45, 70, 105];
+    const idx = Math.max(0, stage - 1);
+    const finalRadius = releaseRadii[idx];
+    const finalDmg = releaseDmgs[idx];
+
+    const px = this.player.x;
+    const py = this.player.y;
+
+    // 해방 충격파 연출
+    const burst = this.add
+      .circle(px, py, 24, 0x2dd4bf, 0.45)
+      .setStrokeStyle(4, 0xffffff, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(14);
+
+    this.tweens.add({
+      targets: burst,
+      scale: finalRadius / 24,
+      alpha: 0,
+      duration: 320,
+      ease: 'Cubic.easeOut',
+      onComplete: () => burst.destroy(),
+    });
+
+    this.cameras.main.shake(140 + stage * 30, 0.012 + stage * 0.004);
+
+    // (A) 범위 내 적 투사체 모두 제거 및 카운트
+    let clearedBolts = 0;
+    [...this.projectiles.getChildren()].forEach((bolt) => {
+      if (!bolt || !bolt.active || bolt.isDeflected) return;
+      if (Phaser.Math.Distance.Between(px, py, bolt.x, bolt.y) <= finalRadius) {
+        clearedBolts++;
+        const pop = this.add
+          .circle(bolt.x, bolt.y, 8, 0x67e8f9, 0.9)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(15);
+        this.tweens.add({
+          targets: pop,
+          scale: 2,
+          alpha: 0,
+          duration: 140,
+          onComplete: () => pop.destroy(),
+        });
+        bolt.destroy();
+      }
+    });
+
+    // (B) 범위 내 적 데미지 및 카운트
+    let hitEnemiesCount = 0;
+    [...this.enemies.getChildren()].forEach((e) => {
+      if (!e || !e.active) return;
+      if (Phaser.Math.Distance.Between(px, py, e.x, e.y) <= finalRadius + (e.isBoss ? 24 : 0)) {
+        hitEnemiesCount++;
+        const pushAngle = Phaser.Math.Angle.Between(px, py, e.x, e.y);
+        this.damageEnemy(e, finalDmg, pushAngle, e.isWindingUp);
+      }
+    });
+
+    // (C) 제거한 투사체 수 + 적중한 적 수에 비례해 전방위로 얼음 파편 발사 (최소 6발 ~ 최대 24발)
+    const shardCount = Phaser.Math.Clamp(
+      6 + clearedBolts * 2 + hitEnemiesCount,
+      6,
+      24
+    );
+    const startRot = angle;
+    for (let i = 0; i < shardCount; i++) {
+      const sa = startRot + (i * Math.PI * 2) / shardCount;
+      this.spawnDagonIceShard(px, py, sa, 500 + stage * 30);
+    }
+
+    this.time.delayedCall(380, () => {
+      this.state.canSlash = true;
+    });
+  }
+
+  // [다곤-γ 4] 얼음 파편 투사체 생성 헬퍼 (기존 dagon_needle 텍스처 재활용)
+  spawnDagonIceShard(x, y, angle, speed) {
+    if (this.state.isGameOver) return;
+    const shard = this.projectiles
+      .create(x + Math.cos(angle) * 16, y + Math.sin(angle) * 16, 'dagon_needle')
+      .setScale(1.25)
+      .setTint(0xa5f3fc) // 서늘한 빙하 시안 틴트
+      .setRotation(angle)
+      .setDepth(10);
+
+    shard.isDeflected = true; // 기존 적 피격 overlap 판정(데미지 65) 그대로 활용
+    shard.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+
+    this.time.delayedCall(2200, () => {
+      if (shard && shard.active) shard.destroy();
     });
   }
 
