@@ -645,6 +645,8 @@ class MainScene extends Phaser.Scene {
       emptySlashes: 0,
       comboStep: 0,
       comboTimer: null,
+      nodensRifts: [],           // 1·2타로 그어둔 공간 균열선 좌표 배열
+      nodensHuntedTarget: null,  // 대시로 지정한 사냥감 표식 대상
       nyarlaCombo: 0,
       nyarlaShrineSpawned: false,
       isChaos: false,
@@ -1156,6 +1158,37 @@ class MainScene extends Phaser.Scene {
       this.applyAreaDamage(this.player.x, this.player.y, crushRadius, null, crushDmg);
     }
 
+    // ★ [노덴스 기본 패시브] 대시 사용 시 마우스 조준 부근 강적에게 '사냥꾼의 표식' 부여
+    if (this.state.form === 'NODENS') {
+      const worldPt = this.cameras.main.getWorldPoint(
+        this.input.activePointer.x,
+        this.input.activePointer.y
+      );
+      let bestTarget = null;
+      let bestScore = Infinity;
+
+      this.enemies.getChildren().forEach((e) => {
+        if (!e.active) return;
+        const dToCursor = Phaser.Math.Distance.Between(worldPt.x, worldPt.y, e.x, e.y);
+        if (dToCursor <= 260) {
+          // 보스에게 가중치(-180)를 주어 우선 표적 지정
+          const score = dToCursor - (e.isBoss ? 180 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestTarget = e;
+          }
+        }
+      });
+
+      if (bestTarget) {
+        this.state.nodensHuntedTarget = bestTarget;
+        if (this.nodensMarkTimer) this.nodensMarkTimer.remove();
+        this.nodensMarkTimer = this.time.delayedCall(4000, () => {
+          this.state.nodensHuntedTarget = null;
+        });
+      }
+    }
+
     // 5. 대시 속도 종료 및 초기화 (0.12초로 아주 기민하게 설정)
     this.time.delayedCall(this.state.dashDuration, () => {
       this.state.isDashing = false;
@@ -1167,6 +1200,7 @@ class MainScene extends Phaser.Scene {
     this.time.delayedCall(this.state.dashCooldown, () => {
       this.state.canDash = true;
     });
+    
   }
 
   drawRitualArena() {
@@ -1890,9 +1924,12 @@ class MainScene extends Phaser.Scene {
     // 2. 제단 타격 판정
     this.checkShrineInteraction();
 
-    // 3. 노덴스 전용 4단 콤보 (독자적인 쿨다운 사용)
     if (this.state.form === 'NODENS') {
-      this.slashNodens(angle);
+      if (this.state.awakeningPath === 'GAMMA') {
+        this.startGammaCharge('NODENS');
+      } else {
+        this.slashNodens(angle);
+      }
       return;
     }
 
@@ -1990,8 +2027,10 @@ class MainScene extends Phaser.Scene {
       this.tickHasturGammaCharge(time, held);
     } else if (type === 'DAGON') {
       this.tickDagonGammaCharge(time, held);
+    } else if (type === 'NODENS') {
+      this.tickNodensGammaCharge(time, held);
     }
-    // 추후 HASTUR, DAGON, NODENS 차징 연출도 여기에 분기 추가
+    // 추후 차징 연출도 여기에 분기 추가
   }
 
   // 3) 마우스 뗄 때 차징 해방 (pointerup에서 호출)
@@ -2020,6 +2059,8 @@ class MainScene extends Phaser.Scene {
       this.slashHasturGamma(angle, held);
     } else if (type === 'DAGON') {
       this.releaseDagonGamma(angle, held);
+    } else if (type === 'NODENS') {
+      this.releaseNodensGamma(angle, held);
     }
 
   }
@@ -2723,123 +2764,169 @@ class MainScene extends Phaser.Scene {
   slashNodens(angle) {
     if (this.state.comboTimer) this.state.comboTimer.remove();
     this.state.comboStep = (this.state.comboStep || 0) + 1;
-    let currentCooldown = 280;
+    const isAlpha = this.state.isExAwakened;
+    const isBeta = this.state.awakeningPath === 'BETA';
+    let currentCooldown = 260;
 
     this.player.isLunging = true;
-    this.player.setVelocity(Math.cos(angle) * 240, Math.sin(angle) * 240);
+    this.player.setVelocity(Math.cos(angle) * 250, Math.sin(angle) * 250);
     this.time.delayedCall(80, () => {
       if (this.player) this.player.isLunging = false;
     });
 
-    if (this.state.comboStep === 1) {
-      currentCooldown = 280;
-      const slashX = this.player.x + Math.cos(angle) * 50;
-      const slashY = this.player.y + Math.sin(angle) * 50;
-      const rift = this.add
-        .rectangle(slashX, slashY, 120, 6, 0x38bdf8, 1)
-        .setRotation(angle + Math.PI / 2)
+    // 1타 & 2타: 허공에 차원 균열선을 새기고 절단
+    if (this.state.comboStep === 1 || this.state.comboStep === 2) {
+      const isStep1 = this.state.comboStep === 1;
+      currentCooldown = isStep1 ? 260 : 300;
+      const dist = isStep1 ? 58 : 85;
+      const rx = this.player.x + Math.cos(angle) * dist;
+      const ry = this.player.y + Math.sin(angle) * dist;
+      const riftRot = isStep1 ? angle + Math.PI / 2 : angle;
+      const len = (isStep1 ? 130 : 165) + (isAlpha ? 30 : 0);
+
+      // 공간 균열선 그래픽 (3타 봉합 시까지 잔류)
+      const riftGfx = this.add
+        .rectangle(rx, ry, len, 5, isStep1 ? 0x38bdf8 : 0xe0f2fe, 0.95)
+        .setRotation(riftRot)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(14);
-      this.tweens.add({ targets: rift, scaleX: 1.5, alpha: 0, duration: 150, onComplete: () => rift.destroy() });
-      this.applyAreaDamage(slashX, slashY, 75, angle, 45);
-    } else if (this.state.comboStep === 2) {
-      currentCooldown = 340;
-      const thrustX = this.player.x + Math.cos(angle) * 80;
-      const thrustY = this.player.y + Math.sin(angle) * 80;
-      const thrust = this.add
-        .rectangle(thrustX, thrustY, 160, 5, 0xe2e8f0, 1)
-        .setRotation(angle)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(14);
-      this.tweens.add({ targets: thrust, scaleX: 1.8, alpha: 0, duration: 180, onComplete: () => thrust.destroy() });
-      this.applyAreaDamage(thrustX, thrustY, 65, angle, 65);
-    } else if (this.state.comboStep === 3) {
-      const isBeta = this.state.awakeningPath === 'BETA';
-      currentCooldown = isBeta ? 360 : this.state.isExAwakened ? 560 : 680;
+
+      this.tweens.add({
+        targets: riftGfx,
+        scaleY: 0.45,
+        alpha: 0.65,
+        duration: 220,
+      });
+
+      this.state.nodensRifts.push({ x: rx, y: ry, gfx: riftGfx });
+      this.applyAreaDamage(rx, ry, len * 0.58, angle, isStep1 ? 45 : 62);
+    }
+    // 3타: 공간 봉합 (균열선 수축 폭발 + 적 끌어당김 + 사냥개 환영 소환)
+    else if (this.state.comboStep === 3) {
+      currentCooldown = isBeta ? 340 : isAlpha ? 480 : 580;
       if (!isBeta) this.state.comboStep = 0;
 
-      this.player.x += Math.cos(angle) * 40;
-      this.player.y += Math.sin(angle) * 40;
-      this.cameras.main.shake(150, 0.012);
+      const focusX = this.player.x + Math.cos(angle) * 115;
+      const focusY = this.player.y + Math.sin(angle) * 115;
 
-      const waveAngles = this.state.isExAwakened ? [angle - 0.28, angle, angle + 0.28] : [angle];
-      waveAngles.forEach((wAngle, idx) => {
-        const isCenter = idx === 1 || waveAngles.length === 1;
-        const projectile = this.add
-          .rectangle(this.player.x, this.player.y, isCenter ? 155 : 125, 12, isCenter ? 0x38bdf8 : 0x7dd3fc, 1)
-          .setRotation(wAngle + Math.PI / 2)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(14);
-
-        this.tweens.add({
-          targets: projectile,
-          x: projectile.x + Math.cos(wAngle) * 290,
-          y: projectile.y + Math.sin(wAngle) * 290,
-          alpha: 0,
-          scaleY: 2.2,
-          duration: 380,
-          ease: 'Cubic.easeOut',
-          onComplete: () => projectile.destroy(),
-        });
-        this.applyAreaDamage(
-          this.player.x + Math.cos(wAngle) * 145,
-          this.player.y + Math.sin(wAngle) * 145,
-          140,
-          wAngle,
-          isCenter ? 110 : 55
-        );
+      // 그어둔 균열선들이 봉합 지점(focusX, focusY)으로 빨려 들어가며 폭발
+      (this.state.nodensRifts || []).forEach((r) => {
+        if (r.gfx && r.gfx.active) {
+          this.tweens.add({
+            targets: r.gfx,
+            x: focusX,
+            y: focusY,
+            scaleX: 0.1,
+            scaleY: 2.5,
+            alpha: 0,
+            duration: 180,
+            ease: 'Cubic.easeIn',
+            onComplete: () => r.gfx.destroy(),
+          });
+        }
       });
-    } else if (this.state.comboStep >= 4) {
-      currentCooldown = 620;
+      this.state.nodensRifts = [];
+
+      // 봉합 충격파
+      const sealRing = this.add
+        .circle(focusX, focusY, 22, 0x38bdf8, 0.45)
+        .setStrokeStyle(3, 0xffffff, 1)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: sealRing,
+        scale: (isAlpha ? 155 : 125) / 22,
+        alpha: 0,
+        duration: 280,
+        ease: 'Cubic.easeOut',
+        onComplete: () => sealRing.destroy(),
+      });
+
+      this.cameras.main.shake(150, 0.013);
+
+      // 주변 적을 봉합 중심점으로 끌어당기며 광역 절단
+      const sealRadius = isAlpha ? 155 : 125;
+      [...this.enemies.getChildren()].forEach((e) => {
+        if (!e.active) return;
+        if (Phaser.Math.Distance.Between(focusX, focusY, e.x, e.y) <= sealRadius + (e.isBoss ? 24 : 0)) {
+          const pullAngle = e.isBoss ? null : Phaser.Math.Angle.Between(e.x, e.y, focusX, focusY);
+          this.damageEnemy(e, isAlpha ? 95 : 78, pullAngle, e.isWindingUp);
+        }
+      });
+
+      // ★ 알파(-α) 이상: 균열의 틈새에서 심연의 사냥개(Nightgaunt) 환영 소환!
+      if (isAlpha) {
+        const houndCount = isBeta ? 4 : 2;
+        for (let i = 0; i < houndCount; i++) {
+          const spread = (i - (houndCount - 1) / 2) * 0.45;
+          this.spawnNodensHound(focusX, focusY, angle + spread);
+        }
+      }
+    }
+    // 4타 (베타 -β 전용): 차원 도약(찰나 무적) + 거대 십자 공간 절단
+    else if (this.state.comboStep >= 4) {
+      currentCooldown = 540;
       this.state.comboStep = 0;
 
-      this.cameras.main.shake(220, 0.02);
-      this.cameras.main.flash(120, 56, 189, 248);
+      const oldX = this.player.x;
+      const oldY = this.player.y;
+      const leapDist = 175;
+      const nx = Phaser.Math.Clamp(oldX + Math.cos(angle) * leapDist, 60, 1340);
+      const ny = Phaser.Math.Clamp(oldY + Math.sin(angle) * leapDist, 60, 1340);
 
-      const startX = this.player.x;
-      const startY = this.player.y;
-      const targetX = startX + Math.cos(angle) * 340;
-      const targetY = startY + Math.sin(angle) * 340;
+      // 도약 궤적선 & 0.35초 무적 부여
+      const leapLine = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
+      leapLine.lineStyle(4, 0xe0f2fe, 0.95).lineBetween(oldX, oldY, nx, ny);
+      this.tweens.add({ targets: leapLine, alpha: 0, duration: 220, onComplete: () => leapLine.destroy() });
 
-      [-Math.PI / 4, Math.PI / 4].forEach((crossOffset) => {
-        const blade = this.add
-          .rectangle(startX, startY, 175, 10, 0xe0f2fe, 0.95)
+      this.player.setPosition(nx, ny);
+      this.state.isInvulnerable = true;
+      this.player.setAlpha(0.65);
+      this.time.delayedCall(350, () => {
+        this.state.isInvulnerable = false;
+        if (this.player && this.player.active && !this.state.isDashing) this.player.setAlpha(1);
+      });
+
+      this.cameras.main.shake(200, 0.018);
+      this.cameras.main.flash(100, 56, 189, 248);
+
+      const midX = (oldX + nx) / 2;
+      const midY = (oldY + ny) / 2;
+
+      [-Math.PI / 4, Math.PI / 4].forEach((rot) => {
+        const crossBlade = this.add
+          .rectangle(midX, midY, 240, 14, 0xe0f2fe, 0.95)
           .setStrokeStyle(2, 0x38bdf8, 1)
-          .setRotation(angle + crossOffset)
+          .setRotation(angle + rot)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setDepth(15);
 
         this.tweens.add({
-          targets: blade,
-          x: targetX,
-          y: targetY,
-          scaleX: 1.45,
-          scaleY: 1.8,
+          targets: crossBlade,
+          scaleX: 1.4,
+          scaleY: 0.15,
           alpha: 0,
-          duration: 420,
-          ease: 'Cubic.easeOut',
-          onComplete: () => blade.destroy(),
+          duration: 320,
+          onComplete: () => crossBlade.destroy(),
         });
       });
 
-      this.applyAreaDamage(startX + Math.cos(angle) * 70, startY + Math.sin(angle) * 70, 135, angle, 85);
-      this.time.delayedCall(140, () => {
-        if (!this.state.isGameOver) {
-          this.applyAreaDamage(startX + Math.cos(angle) * 210, startY + Math.sin(angle) * 210, 155, angle, 105);
-        }
-      });
+      this.applyAreaDamage(midX, midY, 165, angle, 125);
     }
 
     this.time.delayedCall(currentCooldown, () => {
       this.state.canSlash = true;
     });
 
+    // 콤보 초기화 타이머 (잔여 균열선도 함께 정리)
     if (this.state.comboStep > 0) {
-      this.state.comboTimer = this.time.delayedCall(900, () => {
+      this.state.comboTimer = this.time.delayedCall(1050, () => {
         this.state.comboStep = 0;
       });
     }
   }
+
 
   slashCthulhu(angle) {
     const now = this.time.now;
@@ -3315,6 +3402,10 @@ class MainScene extends Phaser.Scene {
       finalDmg *= 0.7;
     }
 
+    if (this.state.form === 'NODENS' && this.state.nodensHuntedTarget === enemy) {
+      finalDmg *= 1.25;
+    }
+
     if (isCounterHit) {
       if (this.state.isAct2 && this.state.form === 'THE FAITHLESS') this.state.gammaProgress++;
       finalDmg *=
@@ -3760,6 +3851,12 @@ class MainScene extends Phaser.Scene {
         this.hudGuide
           .setText(`[γ: Dagon] Parry forsaken. Tap to fire ice shards, hold to pulse tidal waves and shatter projectiles! (DAMAGE x${st.gammaMult})`)
           .setColor('#2dd4bf');
+      } else if (form === 'NODENS') {
+        this.cameras.main.flash(750, 103, 232, 249);
+        this.cameras.main.shake(600, 0.03);
+        this.hudGuide
+          .setText(`[γ: Nodens] Dimension Slash unlocked! Hold to engrave spatial rifts, release to blink and sever all! (DAMAGE x${st.gammaMult})`)
+          .setColor('#67e8f9');
       }
 
 
@@ -4167,7 +4264,21 @@ class MainScene extends Phaser.Scene {
           this.chaosMarkGfx.fillCircle(sx, sy, 1.8);
         }
       }
+      
+      // 4. [노덴스] 사냥꾼의 표식 대상 십자 조준경 렌더링
+      if (this.state.form === 'NODENS' && this.state.nodensHuntedTarget === e) {
+        const mR = e.isBoss ? 36 : 22;
+        const pulse = Math.sin(time * 0.012) * 3;
+        this.chaosMarkGfx.lineStyle(2, 0x7dd3fc, 0.95);
+        this.chaosMarkGfx.strokeCircle(e.x, e.y, mR + pulse);
+        this.chaosMarkGfx.lineBetween(e.x - mR - 6, e.y, e.x + mR + 6, e.y);
+        this.chaosMarkGfx.lineBetween(e.x, e.y - mR - 6, e.x, e.y + mR + 6);
+      }
+
     });
+
+    
+
   }
 
   // ★ 낙인 폭발 처리 (80킬 -α 각성 시 주변 광역 폭발 및 낙인 전염 기능 추가!)
@@ -5661,6 +5772,274 @@ class MainScene extends Phaser.Scene {
       });
 
       this.showAwakeningBanner('HUNTER OF THE ABYSS\n[ Nodens ]', '#e0f2fe', '#0f172a');
+    });
+  }
+
+  // [노덴스 전용] 심연의 사냥개(Nightgaunt) 환영 소환 & 실시간 추격
+  spawnNodensHound(startX, startY, initialAngle) {
+    if (this.state.isGameOver) return;
+
+    const hound = this.add
+      .sprite(startX, startY, 'ashen_hound')
+      .setScale(0.95)
+      .setTint(0xe0f2fe)
+      .setAlpha(0.9)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setRotation(initialAngle)
+      .setDepth(14);
+
+    const findTarget = (cx, cy) => {
+      if (this.state.nodensHuntedTarget && this.state.nodensHuntedTarget.active) {
+        return this.state.nodensHuntedTarget;
+      }
+      const valid = this.enemies
+        .getChildren()
+        .filter((e) => e.active && e.hp > 0)
+        .sort(
+          (a, b) =>
+            Phaser.Math.Distance.Between(cx, cy, a.x, a.y) -
+            Phaser.Math.Distance.Between(cx, cy, b.x, b.y)
+        );
+      return valid[0] || null;
+    };
+
+    let target = findTarget(startX, startY);
+    if (!target) {
+      this.tweens.add({
+        targets: hound,
+        scale: 1.5,
+        alpha: 0,
+        duration: 240,
+        onComplete: () => hound.destroy(),
+      });
+      return;
+    }
+
+    const speed = 16;
+    let ticks = 0;
+    const huntTimer = this.time.addEvent({
+      delay: 20,
+      loop: true,
+      callback: () => {
+        if (!hound.active || this.state.isGameOver) {
+          huntTimer.remove();
+          if (hound.active) hound.destroy();
+          return;
+        }
+        if (this.physics.world.isPaused) return;
+
+        ticks++;
+        if (!target || !target.active || target.hp <= 0) {
+          target = findTarget(hound.x, hound.y);
+          if (!target) {
+            huntTimer.remove();
+            hound.destroy();
+            return;
+          }
+        }
+
+        if (ticks % 2 === 0) {
+          const ghost = this.add
+            .sprite(hound.x, hound.y, 'ashen_hound')
+            .setScale(0.85)
+            .setTint(0x38bdf8)
+            .setAlpha(0.45)
+            .setRotation(hound.rotation)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(13);
+          this.tweens.add({
+            targets: ghost,
+            alpha: 0,
+            duration: 140,
+            onComplete: () => ghost.destroy(),
+          });
+        }
+
+        const dist = Phaser.Math.Distance.Between(hound.x, hound.y, target.x, target.y);
+        const moveAngle = Phaser.Math.Angle.Between(hound.x, hound.y, target.x, target.y);
+        hound.setRotation(moveAngle);
+
+        if (dist <= speed + (target.isBoss ? 28 : 14) || ticks > 85) {
+          huntTimer.remove();
+          const hx = target.x;
+          const hy = target.y;
+          hound.destroy();
+
+          // 물어뜯기 차원 절단 이펙트 & 데미지
+          const bite = this.add
+            .circle(hx, hy, 18, 0x7dd3fc, 0.65)
+            .setStrokeStyle(2, 0xffffff, 1)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(15);
+          this.tweens.add({
+            targets: bite,
+            scale: 2.2,
+            alpha: 0,
+            duration: 180,
+            onComplete: () => bite.destroy(),
+          });
+
+          this.damageEnemy(target, 42, null, false);
+        } else {
+          hound.x += Math.cos(moveAngle) * speed;
+          hound.y += Math.sin(moveAngle) * speed;
+        }
+      },
+    });
+  }
+
+  // [노덴스-γ 1] 차징 중 마우스 주변 교차 차원 균열선(최대 5선) 프리뷰
+  tickNodensGammaCharge(time, held) {
+    if (!this.gammaChargeGfx || !this.player || !this.player.active) return;
+
+    const maxCharge = 800;
+    const ratio = Phaser.Math.Clamp(held / maxCharge, 0, 1);
+    const isFull = ratio >= 1;
+    const worldPt = this.cameras.main.getWorldPoint(
+      this.input.activePointer.x,
+      this.input.activePointer.y
+    );
+
+    // 최대 사거리 360px 이내로 도약 목표점 클램프
+    const aim = Phaser.Math.Angle.Between(this.player.x, this.player.y, worldPt.x, worldPt.y);
+    const dist = Math.min(Phaser.Math.Distance.Between(this.player.x, this.player.y, worldPt.x, worldPt.y), 360);
+    const tx = this.player.x + Math.cos(aim) * dist;
+    const ty = this.player.y + Math.sin(aim) * dist;
+
+    // 차징 시간에 따라 각인되는 균열선 개수 (1 -> 5개)
+    const lineCount = Math.min(1 + Math.floor(ratio * 4.5), 5);
+    const slashRadius = Phaser.Math.Linear(85, 145, ratio);
+
+    this.gammaChargeGfx.clear();
+    if (held > 110) {
+      // 도약 궤적 점선 느낌의 가이드
+      this.gammaChargeGfx.lineStyle(1.5, 0x67e8f9, 0.35);
+      this.gammaChargeGfx.lineBetween(this.player.x, this.player.y, tx, ty);
+
+      // 목표 지점에 교차하는 차원 균열선 각인
+      for (let i = 0; i < lineCount; i++) {
+        const lineAngle = aim + (i * Math.PI) / lineCount;
+        this.gammaChargeGfx.lineStyle(
+          isFull ? 3 : 2,
+          i % 2 === 0 ? 0xffffff : 0x67e8f9,
+          0.65 + ratio * 0.3
+        );
+        this.gammaChargeGfx.lineBetween(
+          tx - Math.cos(lineAngle) * slashRadius,
+          ty - Math.sin(lineAngle) * slashRadius,
+          tx + Math.cos(lineAngle) * slashRadius,
+          ty + Math.sin(lineAngle) * slashRadius
+        );
+      }
+    }
+
+    if (isFull && !this.state.gammaChargeNotified) {
+      this.state.gammaChargeNotified = true;
+      this.cameras.main.flash(100, 103, 232, 249);
+    }
+  }
+
+  // [노덴스-γ 2] 홀드 해제 시 발도 순간이동 + 교차 균열 일도양단 + 사냥개 협공
+  releaseNodensGamma(angle, held) {
+    const ratio = held < 180 ? 0 : Phaser.Math.Clamp(held / 800, 0, 1);
+    const isFull = ratio >= 1;
+
+    // 짧은 단타는 전방 1줄 즉시 공간 절단
+    if (ratio === 0) {
+      const rx = this.player.x + Math.cos(angle) * 75;
+      const ry = this.player.y + Math.sin(angle) * 75;
+      const blade = this.add
+        .rectangle(rx, ry, 155, 8, 0xe0f2fe, 0.95)
+        .setStrokeStyle(2, 0x67e8f9, 1)
+        .setRotation(angle + Math.PI / 2)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: blade,
+        scaleX: 1.35,
+        scaleY: 0.1,
+        alpha: 0,
+        duration: 190,
+        onComplete: () => blade.destroy(),
+      });
+
+      this.applyAreaDamage(rx, ry, 90, angle, 68);
+      this.time.delayedCall(260, () => {
+        this.state.canSlash = true;
+      });
+      return;
+    }
+
+    // 차징 발도: 목표 지점으로 무적 순간이동 후 모든 교차 균열 동시 절단
+    const worldPt = this.cameras.main.getWorldPoint(
+      this.input.activePointer.x,
+      this.input.activePointer.y
+    );
+    const dist = Math.min(Phaser.Math.Distance.Between(this.player.x, this.player.y, worldPt.x, worldPt.y), 360);
+    const tx = Phaser.Math.Clamp(this.player.x + Math.cos(angle) * dist, 60, 1340);
+    const ty = Phaser.Math.Clamp(this.player.y + Math.sin(angle) * dist, 60, 1340);
+
+    const oldX = this.player.x;
+    const oldY = this.player.y;
+    this.player.setPosition(tx, ty);
+
+    // 발도 순간이동 0.4초 무적
+    this.state.isInvulnerable = true;
+    this.player.setAlpha(0.6);
+    this.time.delayedCall(400, () => {
+      this.state.isInvulnerable = false;
+      if (this.player && this.player.active && !this.state.isDashing) this.player.setAlpha(1);
+    });
+
+    const dashTrail = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
+    dashTrail.lineStyle(5, 0xffffff, 0.95).lineBetween(oldX, oldY, tx, ty);
+    this.tweens.add({ targets: dashTrail, alpha: 0, duration: 240, onComplete: () => dashTrail.destroy() });
+
+    const lineCount = Math.min(1 + Math.floor(ratio * 4.5), 5);
+    const slashRadius = Phaser.Math.Linear(85, 145, ratio);
+    const totalDmg = Math.round(Phaser.Math.Linear(95, 220, ratio));
+
+    this.cameras.main.shake(160 + ratio * 100, 0.015 + ratio * 0.01);
+    if (isFull) this.cameras.main.flash(140, 224, 242, 254);
+
+    // 교차 균열 섬광 폭발
+    for (let i = 0; i < lineCount; i++) {
+      const lineAngle = angle + (i * Math.PI) / lineCount;
+      const slashBar = this.add
+        .rectangle(tx, ty, slashRadius * 2.1, isFull ? 12 : 8, i % 2 === 0 ? 0xffffff : 0x67e8f9, 0.95)
+        .setRotation(lineAngle)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(16);
+
+      this.tweens.add({
+        targets: slashBar,
+        scaleX: 1.25,
+        scaleY: 0.08,
+        alpha: 0,
+        duration: 300,
+        ease: 'Cubic.easeOut',
+        onComplete: () => slashBar.destroy(),
+      });
+    }
+
+    // 범위 내 적 일도양단
+    [...this.enemies.getChildren()].forEach((e) => {
+      if (!e.active) return;
+      if (Phaser.Math.Distance.Between(tx, ty, e.x, e.y) <= slashRadius + (e.isBoss ? 26 : 0)) {
+        this.damageEnemy(e, totalDmg, null, e.isWindingUp);
+      }
+    });
+
+    // 풀차지 시 차원 균열에서 사냥개 3마리 추가 소환
+    if (isFull) {
+      for (let i = 0; i < 3; i++) {
+        this.spawnNodensHound(tx, ty, angle + ((i - 1) * Math.PI) / 2);
+      }
+    }
+
+    this.time.delayedCall(460, () => {
+      this.state.canSlash = true;
     });
   }
 
