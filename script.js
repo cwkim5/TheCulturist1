@@ -404,7 +404,7 @@ class PreloadScene extends Phaser.Scene {
       'CTHULHU_GAMMA': { fill: 0x082f49, stroke: 0x38bdf8 },       // 심해 남청 + 스카이블루 (레이저 코어)
       'CTHUGHA_GAMMA': { fill: 0x09090b, stroke: 0xfef08a },       // 흑요석 일식 + 백열 태양 (태양 흑점)
       'DAGON_GAMMA': { fill: 0x042f2e, stroke: 0x2dd4bf },         // 해구 시안 + 산호 민트 (심해 수압 해일)
-      'NYARLATHOTEP_GAMMA': { fill: 0x09050f, stroke: 0xf43f5e },  // 공허 칠흑 + 진홍 균열 (혼돈 폭주체)
+      'NYARLATHOTEP_GAMMA': { fill: 0x3b2d71, stroke: 0xe9d5ff },
       'NODENS_GAMMA': { fill: 0xf1f5f9, stroke: 0x67e8f9 },        // 백금 + 빙하 시안 (차원 사냥꾼)
       'TRUE_MORTAL_GAMMA': { fill: 0x27272a, stroke: 0xffffff },   // 적철 + 순백 성흔 (불굴의 인간)
     };
@@ -660,6 +660,11 @@ class MainScene extends Phaser.Scene {
       cthulhuCharge: 0,         // 0 ~ 100 (버스트 타격 시 충전)
       cthulhuMegaReady: false,  // 100 도달 시 대형 홀드 레이저 활성화
       isCthulhuBeaming: false,  // 현재 레이저 발사 중 여부 (이속 보정용)
+      nyarlaCharge: 0,           // 0 ~ 100 (단타/중간 차징으로 충전)
+      nyarlaMegaReady: false,    // 100 도달 시 풀 차징(개안) 해금
+      nyarlaEyeCooldownUntil: 0, // 풀 차징 쿨타임 종료 시각
+      isNyarlaCharging: false,   // 현재 홀드 차징 중 여부
+      nyarlaChargeStart: 0,      // 차징 시작 타임스탬프
     };
 
     this.state.isExAwakened = false;
@@ -942,6 +947,12 @@ class MainScene extends Phaser.Scene {
         this.performParry();
       } else {
         this.performDaggerSlash();
+      }
+    });
+
+    this.input.on('pointerup', (p) => {
+      if (p.leftButtonReleased()) {
+        this.releaseNyarlaGammaCharge();
       }
     });
 
@@ -1730,6 +1741,7 @@ class MainScene extends Phaser.Scene {
     this.renderDynamicTentacles(time);
     this.renderChaosMarks(time); // ★ 적들에게 쌓인 혼돈 낙인 실시간 렌더링
     this.handleCthulhuMegaBeam(time);
+    this.handleNyarlaGammaCharging(time);
 
     this.drawFormEyes();
 
@@ -1807,7 +1819,8 @@ class MainScene extends Phaser.Scene {
       const multiplier = speedMultipliers[this.state.form] || 1.0;
 
       const spd = GAME_CONFIG.PLAYER.SPEED * multiplier;
-      const finalSpd = this.state.isCthulhuBeaming ? spd * 0.65 : spd;
+      const isSlowCasting = this.state.isCthulhuBeaming || this.state.isNyarlaCharging;
+      const finalSpd = isSlowCasting ? spd * 0.65 : spd;
 
       if (this.keys.A.isDown) vx = -finalSpd;
       else if (this.keys.D.isDown) vx = finalSpd;
@@ -1888,16 +1901,21 @@ class MainScene extends Phaser.Scene {
       this.slashCthulhuGamma(angle);
       return;
     }
-    
-    if (this.state.form === 'HASTUR' && this.state.awakeningPath === 'GAMMA') {
-  this.slashHasturGamma(angle);
-  return;
-}
 
-if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
-  this.slashCthughaGamma(angle);
-  return;
-}
+    if (this.state.form === 'HASTUR' && this.state.awakeningPath === 'GAMMA') {
+      this.slashHasturGamma(angle);
+      return;
+    }
+
+    if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
+      this.slashCthughaGamma(angle);
+      return;
+    }
+
+    if (this.state.form === 'NYARLATHOTEP' && this.state.awakeningPath === 'GAMMA') {
+      this.startNyarlaGammaCharge();
+      return;
+    }
 
 
     // 4. 공통 런지(돌진/반동) 및 초승달 궤적 + 기본 폼 판정
@@ -3136,7 +3154,11 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
 
     // ★ 니알라토텝 처치 순간이동은 destroy 전에 좌표 확보
     if (this.state.form === 'NYARLATHOTEP') {
-      this.triggerNyarlaBlink({ x: ex, y: ey, active: false }, true);
+      if (this.state.awakeningPath === 'GAMMA') {
+        this.addNyarlaCombo(); // 감마는 순간이동 없이 폭주 스택/시간만 갱신
+      } else {
+        this.triggerNyarlaBlink({ x: ex, y: ey, active: false }, true);
+      }
     }
 
     if (isMidBoss) {
@@ -3372,14 +3394,21 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
       
       
       } else if (form === 'CTHUGHA') {
-  this.cameras.main.flash(750, 249, 115, 22);
-  this.cameras.main.shake(600, 0.03);
-  this.hudGuide
-    .setText(`[γ: Cthugha] Solar Flare unlocked! Detonate burning foes to spawn searing fire zones. (DAMAGE x${st.gammaMult})`)
-    .setColor('#fb923c');
+        this.cameras.main.flash(750, 249, 115, 22);
+        this.cameras.main.shake(600, 0.03);
+        this.hudGuide
+          .setText(`[γ: Cthugha] Solar Flare unlocked! Detonate burning foes to spawn searing fire zones. (DAMAGE x${st.gammaMult})`)
+          .setColor('#fb923c');
+
+      } else if (form === 'NYARLATHOTEP') {
+        this.cameras.main.flash(750, 192, 132, 252);
+        this.cameras.main.shake(600, 0.03);
+        this.hudGuide
+          .setText(`[γ: Nyarlathotep] Tapered Tentacles & Chaos Eye unlocked! Tap to pierce, hold to devour or open the all-seeing eye. (DAMAGE x${st.gammaMult})`)
+          .setColor('#e9d5ff');
       }
-   
-          
+
+
        else {
         this.cameras.main.flash(750, 220, 38, 38);
         this.cameras.main.shake(700, 0.035);
@@ -4017,6 +4046,312 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
     });
 
     this.cameras.main.shake(80, 0.014);
+  }
+
+  // [니알라토텝-γ 1] 홀드 시작
+  startNyarlaGammaCharge() {
+    if (this.state.isNyarlaCharging) return;
+    this.state.isNyarlaCharging = true;
+    this.state.nyarlaChargeStart = this.time.now;
+  }
+
+  // [니알라토텝-γ 2] 홀드 중 크툴루-γ와 동일한 차징 오라 연출
+  handleNyarlaGammaCharging(time) {
+    if (!this.state.isNyarlaCharging) return;
+
+    const isGammaNyarla =
+      this.state.form === 'NYARLATHOTEP' && this.state.awakeningPath === 'GAMMA';
+    if (!isGammaNyarla || this.state.isDashing || this.state.isGameOver) {
+      this.state.isNyarlaCharging = false;
+      this.state.canSlash = true;
+      return;
+    }
+
+    const held = time - this.state.nyarlaChargeStart;
+    const onCooldown = time < this.state.nyarlaEyeCooldownUntil;
+    const canFullEye = this.state.nyarlaMegaReady && !onCooldown;
+
+    // 차징 중 간헐적 보랏빛 수렴 입자 (크툴루 차징 감각)
+    if (held > 140 && Math.random() < 0.45) {
+      const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const dist = canFullEye && held >= 620 ? 54 : 36;
+      const p = this.add
+        .circle(
+          this.player.x + Math.cos(a) * dist,
+          this.player.y + Math.sin(a) * dist,
+          canFullEye && held >= 620 ? 4 : 2.8,
+          canFullEye && held >= 620 ? 0xffffff : 0xe9d5ff,
+          0.9
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: p,
+        x: this.player.x,
+        y: this.player.y,
+        alpha: 0,
+        scale: 0.2,
+        duration: 150,
+        onComplete: () => p.destroy(),
+      });
+    }
+
+    // 풀 차징 임계점(650ms) 도달 순간 플래시 알림
+    if (canFullEye && held >= 650 && !this.state.nyarlaFullNotified) {
+      this.state.nyarlaFullNotified = true;
+      this.cameras.main.flash(110, 233, 213, 255);
+    }
+  }
+
+  // [니알라토텝-γ 3] 클릭 해제 시 홀드 시간에 따른 3단계 공격 발동
+  releaseNyarlaGammaCharge() {
+    if (!this.state.isNyarlaCharging) return;
+    this.state.isNyarlaCharging = false;
+    this.state.nyarlaFullNotified = false;
+
+    const held = this.time.now - this.state.nyarlaChargeStart;
+    const angle = this.getAimAngle();
+    const onCooldown = this.time.now < this.state.nyarlaEyeCooldownUntil;
+    const canFullEye = this.state.nyarlaMegaReady && !onCooldown;
+
+    if (held >= 650 && canFullEye) {
+      this.fireNyarlaGammaChaosEye();
+      this.time.delayedCall(340, () => {
+        this.state.canSlash = true;
+      });
+    } else if (held >= 210) {
+      this.fireNyarlaGammaDevour(angle);
+      this.time.delayedCall(260, () => {
+        this.state.canSlash = true;
+      });
+    } else {
+      this.fireNyarlaGammaJab(angle);
+      this.time.delayedCall(180, () => {
+        this.state.canSlash = true;
+      });
+    }
+  }
+
+  // [단타] 근부는 두껍고 끝은 뾰족한 S자 촉수 1가닥 찌르기
+  fireNyarlaGammaJab(angle) {
+    const length = 175;
+    const perp = angle + Math.PI / 2;
+    const segs = 16;
+    const hitSet = new Set();
+
+    const gfx = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
+
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 170,
+      ease: 'Cubic.easeOut',
+      onUpdate: (tw) => {
+        if (!gfx.active || !this.player || !this.player.active) return;
+        const p = tw.getValue();
+        const ext = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
+        const curLen = length * Math.max(0.05, ext);
+
+        gfx.clear();
+        const leftPts = [];
+        const rightPts = [];
+
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          const dist = 12 + t * curLen;
+          // S자 굴곡 (sin 1주기)
+          const sCurve = Math.sin(t * Math.PI * 2 - p * 3) * (13 * Math.sin(t * Math.PI));
+          // 근부는 두껍고(11px), 끝으로 갈수록 0px로 뾰족해지는 테이퍼링
+          const halfW = Math.pow(1 - t, 1.35) * 11 * Math.max(0.3, ext);
+
+          const cx = this.player.x + Math.cos(angle) * dist + Math.cos(perp) * sCurve;
+          const cy = this.player.y + Math.sin(angle) * dist + Math.sin(perp) * sCurve;
+
+          leftPts.push(new Phaser.Math.Vector2(cx + Math.cos(perp) * halfW, cy + Math.sin(perp) * halfW));
+          rightPts.unshift(new Phaser.Math.Vector2(cx - Math.cos(perp) * halfW, cy - Math.sin(perp) * halfW));
+        }
+
+        const poly = leftPts.concat(rightPts);
+        gfx.fillStyle(0xc084fc, 0.85).fillPoints(poly, true);
+        gfx.lineStyle(2, 0xf3e8ff, 0.95).strokePoints(poly, true);
+
+        // 전진 구간 타격 판정
+        if (p <= 0.65) {
+          [...this.enemies.getChildren()].forEach((e) => {
+            if (!e.active || hitSet.has(e)) return;
+            const vx = e.x - this.player.x;
+            const vy = e.y - this.player.y;
+            const proj = vx * Math.cos(angle) + vy * Math.sin(angle);
+            const side = Math.abs(vx * -Math.sin(angle) + vy * Math.cos(angle));
+            if (proj >= 0 && proj <= curLen + 18 && side <= 26 + (e.isBoss ? 22 : 0)) {
+              hitSet.add(e);
+              this.damageEnemy(e, 34, angle, e.isWindingUp);
+              if (e.active) this.addChaosMark(e, 1);
+              this.gainNyarlaCharge(14);
+            }
+          });
+        }
+      },
+      onComplete: () => gfx.destroy(),
+    });
+  }
+
+  // [중간 차징] 양옆 + 정면 3방향 촉수가 안쪽으로 오므라들며 잡아먹는 포식 공격
+  fireNyarlaGammaDevour(angle) {
+    const reach = 195;
+    const biteX = this.player.x + Math.cos(angle) * (reach * 0.72);
+    const biteY = this.player.y + Math.sin(angle) * (reach * 0.72);
+    const hitSet = new Set();
+
+    const gfx = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
+    this.cameras.main.shake(110, 0.01);
+
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 240,
+      ease: 'Cubic.easeOut',
+      onUpdate: (tw) => {
+        if (!gfx.active || !this.player || !this.player.active) return;
+        const p = tw.getValue();
+        // 초반에 크게 벌렸다가(0 -> 0.45) 정면 초점으로 턱처럼 맞물림(0.45 -> 1.0)
+        const openFactor = p < 0.45 ? p / 0.45 : 1 - (p - 0.45) / 0.55;
+        const alpha = p > 0.75 ? (1 - p) / 0.25 : 1;
+
+        gfx.clear();
+        const tentacleDirs = [-1, 0, 1]; // 좌측 턱, 중앙 송곳니, 우측 턱
+
+        tentacleDirs.forEach((dir) => {
+          const segs = 14;
+          const leftPts = [];
+          const rightPts = [];
+          const spreadAngle = angle + dir * (0.12 + openFactor * 0.58);
+          const perp = spreadAngle + Math.PI / 2;
+
+          for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            const dist = 14 + t * reach * Math.min(1, p * 1.6);
+            // 끝부분이 중앙(angle) 쪽으로 갈고리처럼 휘어져 맞물리는 곡선
+            const hookBend = -dir * Math.pow(t, 2) * (38 * (1 - openFactor * 0.65));
+            const halfW = Math.pow(1 - t, 1.25) * (dir === 0 ? 11 : 13) * alpha;
+
+            const cx = this.player.x + Math.cos(spreadAngle) * dist + Math.cos(perp) * hookBend;
+            const cy = this.player.y + Math.sin(spreadAngle) * dist + Math.sin(perp) * hookBend;
+
+            leftPts.push(new Phaser.Math.Vector2(cx + Math.cos(perp) * halfW, cy + Math.sin(perp) * halfW));
+            rightPts.unshift(new Phaser.Math.Vector2(cx - Math.cos(perp) * halfW, cy - Math.sin(perp) * halfW));
+          }
+
+          const poly = leftPts.concat(rightPts);
+          gfx.fillStyle(0xa855f7, 0.78 * alpha).fillPoints(poly, true);
+          gfx.lineStyle(2.2, 0xf3e8ff, 0.95 * alpha).strokePoints(poly, true);
+        });
+
+        // 턱이 맞물리는 시점(p >= 0.45)에 포식 범위 타격
+        if (p >= 0.45 && p <= 0.75) {
+          [...this.enemies.getChildren()].forEach((e) => {
+            if (!e.active || hitSet.has(e)) return;
+            const d = Phaser.Math.Distance.Between(biteX, biteY, e.x, e.y);
+            if (d <= 88 + (e.isBoss ? 24 : 0)) {
+              hitSet.add(e);
+              const pullAngle = e.isBoss ? null : Phaser.Math.Angle.Between(e.x, e.y, biteX, biteY);
+              this.damageEnemy(e, 58, pullAngle, e.isWindingUp);
+              if (e.active) {
+                this.addChaosMark(e, 2);
+                if (e.chaosStacks >= 2) this.detonateChaosMark(e, true);
+              }
+              this.gainNyarlaCharge(22);
+            }
+          });
+        }
+      },
+      onComplete: () => gfx.destroy(),
+    });
+  }
+
+  // [풀 차징] 진화 연출의 거대 보랏빛 마안 개안 -> 화면 전 범위 섬멸 + 쿨타임 적용
+  fireNyarlaGammaChaosEye() {
+    this.state.nyarlaCharge = 0;
+    this.state.nyarlaMegaReady = false;
+    this.state.nyarlaEyeCooldownUntil = this.time.now + 12000; // 12초 전용 쿨타임
+
+    const cx = this.cameras.main.centerX;
+    const cy = this.cameras.main.centerY;
+
+    this.cameras.main.flash(320, 192, 132, 252);
+    this.cameras.main.shake(420, 0.025);
+
+    // 반투명 프로시저럴 마안 그래픽 (화면 좌표계 고정)
+    const eyeGfx = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(185)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 680,
+      ease: 'Cubic.easeOut',
+      onUpdate: (tw) => {
+        if (!eyeGfx.active) return;
+        const p = tw.getValue();
+        // 빠르게 눈을 부릅떴다가 서서히 감기며 페이드 아웃
+        const openScale = p < 0.25 ? p / 0.25 : 1;
+        const fade = p > 0.6 ? (1 - p) / 0.4 : 1;
+
+        eyeGfx.clear();
+
+        // 1) 거대 외곽 홍채 타원 (알파값 은은하게 유지)
+        eyeGfx.fillStyle(0x9333ea, 0.22 * fade);
+        eyeGfx.fillEllipse(cx, cy, 560, 240 * openScale);
+        eyeGfx.lineStyle(4, 0xe9d5ff, 0.48 * fade);
+        eyeGfx.strokeEllipse(cx, cy, 560, 240 * openScale);
+
+        // 2) 내부 공허 동공 원 + 세로로 찢어진 마안 슬릿
+        eyeGfx.fillStyle(0x3b0764, 0.34 * fade);
+        eyeGfx.fillCircle(cx, cy, 96 * openScale);
+
+        eyeGfx.fillStyle(0xf5d0fe, 0.55 * fade);
+        eyeGfx.fillEllipse(cx, cy, 26, 210 * openScale);
+      },
+      onComplete: () => eyeGfx.destroy(),
+    });
+
+    // 현재 카메라 뷰포트(화면 전 범위) 내 모든 적 일괄 타격 + 낙인 3스택
+    const view = this.cameras.main.worldView;
+    [...this.enemies.getChildren()].forEach((e) => {
+      if (!e.active) return;
+      if (Phaser.Geom.Rectangle.Contains(view, e.x, e.y)) {
+        this.damageEnemy(e, 95, null, e.isWindingUp);
+        if (e.active) {
+          this.addChaosMark(e, 3);
+        }
+      }
+    });
+  }
+
+  // 공허 게이지 충전 헬퍼
+  gainNyarlaCharge(amount) {
+    if (this.state.nyarlaMegaReady) return;
+    this.state.nyarlaCharge = Math.min(100, (this.state.nyarlaCharge || 0) + amount);
+    if (this.state.nyarlaCharge >= 100) {
+      this.state.nyarlaMegaReady = true;
+      const readyRing = this.add
+        .circle(this.player.x, this.player.y, 16, 0xe879f9, 0.45)
+        .setStrokeStyle(3, 0xffffff, 1)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(18);
+      this.tweens.add({
+        targets: readyRing,
+        scale: 5,
+        alpha: 0,
+        duration: 300,
+        ease: 'Cubic.easeOut',
+        onComplete: () => readyRing.destroy(),
+      });
+    }
   }
 
   // 3. 르뤼에의 군주 - 크툴루 각성
@@ -5545,6 +5880,34 @@ if (this.state.form === 'CTHUGHA' && this.state.awakeningPath === 'GAMMA') {
       const segs = 18;
       const maxLen = 46 + tier * 8;
       const speed = isChaos ? 0.01 : 0.005;
+
+      // ★ 감마 전용: 공허 게이지(nyarlaCharge) 원호 & 쿨타임 표시
+      if (isGamma) {
+        const chargeRatio = (this.state.nyarlaCharge || 0) / 100;
+        const onCooldown = this.time.now < (this.state.nyarlaEyeCooldownUntil || 0);
+        if (chargeRatio > 0 || onCooldown) {
+          const arcColor = onCooldown
+            ? 0x6b21a8
+            : this.state.nyarlaMegaReady
+              ? 0xffffff
+              : 0xe879f9;
+          const pulse = this.state.nyarlaMegaReady && !onCooldown ? Math.sin(time * 0.015) * 3 : 0;
+          this.tentacleGfx.lineStyle(
+            this.state.nyarlaMegaReady && !onCooldown ? 3 : 2,
+            arcColor,
+            this.state.nyarlaMegaReady && !onCooldown ? 0.92 : 0.65
+          );
+          this.tentacleGfx.beginPath();
+          this.tentacleGfx.arc(
+            this.player.x,
+            this.player.y,
+            22 + pulse,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * (onCooldown ? 1 : chargeRatio)
+          );
+          this.tentacleGfx.strokePath();
+        }
+      }
 
       const fillColor = isChaos ? 0x3b0764 : 0x4c1d95;
       const strokeColor = isChaos ? 0xd8b4f8 : 0xa855f7;
