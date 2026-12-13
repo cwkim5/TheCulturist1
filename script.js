@@ -770,6 +770,7 @@ class MainScene extends Phaser.Scene {
       .graphics()
       .setDepth(15)
       .setBlendMode(Phaser.BlendModes.ADD);
+    this.gammaChargeGfx = this.add.graphics().setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
 
     this.enemies = this.physics.add.group();
 
@@ -1888,7 +1889,7 @@ class MainScene extends Phaser.Scene {
     }
 
     if (this.state.form === 'THE FAITHLESS' && this.state.awakeningPath === 'GAMMA') {
-      this.slashFaithlessJudgement(angle);
+      this.startGammaCharge('THE FAITHLESS');
       return;
     }
 
@@ -1967,6 +1968,8 @@ class MainScene extends Phaser.Scene {
       this.tickNyarlaGammaCharge(time, held);
     } else if (type === 'CTHULHU') {
       this.handleCthulhuMegaBeam(time);
+    } else if (type === 'THE FAITHLESS') {
+      this.tickFaithlessGammaCharge(time, held);
     }
     // 추후 HASTUR, CTHUGHA, THE FAITHLESS, DAGON, NODENS 차징 연출도 여기에 분기 추가
   }
@@ -1989,6 +1992,8 @@ class MainScene extends Phaser.Scene {
       this.time.delayedCall(200, () => {
         this.state.canSlash = true;
       });
+    } else if (type === 'THE FAITHLESS') {
+      this.slashFaithlessJudgement(angle, held);
     }
   }
 
@@ -1999,6 +2004,7 @@ class MainScene extends Phaser.Scene {
     this.state.gammaChargeNotified = false;
     this.state.gammaCastType = '';
     if (this.cthulhuLaserGfx) this.cthulhuLaserGfx.clear();
+    if (this.gammaChargeGfx) this.gammaChargeGfx.clear(); // ★ 차징 프리뷰 그래픽 초기화
     if (restoreSlash) this.state.canSlash = true;
   }
 
@@ -2083,32 +2089,139 @@ class MainScene extends Phaser.Scene {
     }
   }
 
-  slashFaithlessJudgement(angle) {
-    // 좌우 번갈아 휘두르기
+  // [무신앙자-γ: THE JUDGEMENT] 차징 중 부채꼴 스코프 프리뷰 & 성광 응축
+  tickFaithlessGammaCharge(time, held) {
+    if (!this.gammaChargeGfx || !this.player || !this.player.active) return;
+
+    const maxCharge = 950;
+    const ratio = held < 200 ? 0 : Phaser.Math.Clamp(held / 950, 0, 1);
+    const isFull = ratio >= 1;
+    const aim = this.getAimAngle();
+
+    // 스코프 프리뷰 (단타 190 -> 풀차지 320, 각도 75도 -> 115도)
+    const previewRange = Phaser.Math.Linear(190, 320, ratio);
+    const previewArc = Phaser.Math.DegToRad(Phaser.Math.Linear(75, 115, ratio));
+
+    this.gammaChargeGfx.clear();
+    if (held > 110) {
+      this.gammaChargeGfx.fillStyle(isFull ? 0xfef08a : 0xfacc15, 0.08 + ratio * 0.12);
+      this.gammaChargeGfx.lineStyle(isFull ? 2.5 : 1.5, isFull ? 0xffffff : 0xfacc15, 0.4 + ratio * 0.45);
+      this.gammaChargeGfx.beginPath();
+      this.gammaChargeGfx.moveTo(this.player.x, this.player.y);
+      this.gammaChargeGfx.arc(
+        this.player.x,
+        this.player.y,
+        previewRange,
+        aim - previewArc,
+        aim + previewArc,
+        false
+      );
+      this.gammaChargeGfx.closePath();
+      this.gammaChargeGfx.fillPath();
+      this.gammaChargeGfx.strokePath();
+    }
+
+    // 성광 입자 수렴
+    if (held > 120 && Math.random() < 0.5) {
+      const a = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const dist = 36 + ratio * 24;
+      const p = this.add
+        .circle(
+          this.player.x + Math.cos(a) * dist,
+          this.player.y + Math.sin(a) * dist,
+          isFull ? 3.8 : 2.5,
+          isFull ? 0xffffff : 0xfacc15,
+          0.9
+        )
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: p,
+        x: this.player.x,
+        y: this.player.y,
+        alpha: 0,
+        scale: 0.2,
+        duration: 140,
+        onComplete: () => p.destroy(),
+      });
+    }
+
+    // 풀차지(700ms) 도달 순간 플래시 알림
+    if (isFull && !this.state.gammaChargeNotified) {
+      this.state.gammaChargeNotified = true;
+      this.cameras.main.flash(100, 254, 240, 138);
+    }
+  }
+
+  // [무신앙자-γ: THE JUDGEMENT] 차징 비례 심판 대검 스윙
+  slashFaithlessJudgement(angle, held = 0) {
+    const ratio = held < 180 ? 0 : Phaser.Math.Clamp(held / 700, 0, 1);
+    const isFull = ratio >= 1;
+
     this.slashDir = (this.slashDir || 1) * -1;
     const dir = this.slashDir;
 
-    // 묵직한 전진 스텝
+    // 차징이 클수록 더 묵직하게 전진
     this.player.isLunging = true;
-    this.player.setVelocity(Math.cos(angle) * 200, Math.sin(angle) * 200);
-    this.time.delayedCall(110, () => {
+    const lungeSpd = Phaser.Math.Linear(200, 320, ratio);
+    this.player.setVelocity(Math.cos(angle) * lungeSpd, Math.sin(angle) * lungeSpd);
+    this.time.delayedCall(120, () => {
       if (this.player) this.player.isLunging = false;
     });
 
     const slashGfx = this.add.graphics().setDepth(14).setBlendMode(Phaser.BlendModes.ADD);
-    const range = 190; // 거대 대검 사거리
-    const halfArc = Phaser.Math.DegToRad(75); // 총 150도 광범위 스윙
-    const segments = 18;
-    const maxThickness = range * 0.42;
+    const range = Phaser.Math.Linear(190, 320, ratio);
+    const halfArc = Phaser.Math.DegToRad(Phaser.Math.Linear(75, 115, ratio));
+    const swingDmg = Math.round(Phaser.Math.Linear(135, 205, ratio));
+    const segments = 22;
+    const maxThickness = range * 0.44;
     const hitEnemies = new Set();
     let hitAny = false;
 
-    this.cameras.main.shake(130, 0.011);
+    this.cameras.main.shake(130 + ratio * 90, 0.011 + ratio * 0.01);
+
+    // 풀차지 시 전방으로 황금 심판 검기파 추가 사출
+    if (isFull) {
+      const wave = this.add
+        .ellipse(
+          this.player.x + Math.cos(angle) * 60,
+          this.player.y + Math.sin(angle) * 60,
+          220,
+          26,
+          0xfef08a,
+          0.9
+        )
+        .setStrokeStyle(3, 0xfacc15, 1)
+        .setRotation(angle + Math.PI / 2)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(15);
+
+      this.tweens.add({
+        targets: wave,
+        x: this.player.x + Math.cos(angle) * 440,
+        y: this.player.y + Math.sin(angle) * 440,
+        scaleX: 1.4,
+        scaleY: 2.2,
+        alpha: 0,
+        duration: 360,
+        ease: 'Cubic.easeOut',
+        onComplete: () => wave.destroy(),
+      });
+
+      this.applyAreaDamage(
+        this.player.x + Math.cos(angle) * 240,
+        this.player.y + Math.sin(angle) * 240,
+        155,
+        angle,
+        75
+      );
+    }
 
     this.tweens.addCounter({
       from: 0,
       to: 1,
-      duration: 240, // 기본 단검(160ms)보다 묵직한 스윙 속도
+      duration: 240,
       ease: 'Cubic.easeOut',
       onUpdate: (tween) => {
         if (!slashGfx.active || !this.player || !this.player.active) return;
@@ -2147,22 +2260,19 @@ class MainScene extends Phaser.Scene {
 
         const poly = outerPts.concat(innerPts);
 
-        // 1) 바깥쪽 황금 성광 궤적
-        slashGfx.fillStyle(0xfacc15, 0.42 * alpha).fillPoints(poly, true);
-        slashGfx.lineStyle(3.5, 0xfef08a, 0.9 * alpha).strokePoints(poly, true);
+        slashGfx.fillStyle(isFull ? 0xfef08a : 0xfacc15, (0.42 + ratio * 0.15) * alpha).fillPoints(poly, true);
+        slashGfx.lineStyle(3.5 + ratio * 2, isFull ? 0xffffff : 0xfef08a, 0.92 * alpha).strokePoints(poly, true);
 
-        // 2) 스윙 선두를 이끄는 순백의 대검 칼날(Blade) 본체
         const leadT = dir === 1 ? headT : 1 - headT;
         const bladeAngle = angle - halfArc + leadT * (halfArc * 2);
-        const bx = this.player.x + Math.cos(bladeAngle) * (range + 10);
-        const by = this.player.y + Math.sin(bladeAngle) * (range + 10);
+        const bx = this.player.x + Math.cos(bladeAngle) * (range + 12);
+        const by = this.player.y + Math.sin(bladeAngle) * (range + 12);
 
-        slashGfx.lineStyle(8 * alpha, 0xfacc15, 0.65 * alpha);
+        slashGfx.lineStyle((8 + ratio * 5) * alpha, 0xfacc15, 0.65 * alpha);
         slashGfx.lineBetween(this.player.x, this.player.y, bx, by);
-        slashGfx.lineStyle(3.5 * alpha, 0xffffff, alpha);
+        slashGfx.lineStyle((3.5 + ratio * 2) * alpha, 0xffffff, alpha);
         slashGfx.lineBetween(this.player.x, this.player.y, bx, by);
 
-        // 3) 실시간 스윙 타격 판정
         if (p <= 0.68) {
           [...this.enemies.getChildren()].forEach((e) => {
             if (!e.active || hitEnemies.has(e)) return;
@@ -2174,16 +2284,15 @@ class MainScene extends Phaser.Scene {
             if (dist <= range + (e.isBoss ? 28 : 16) && diff <= halfArc + 0.18) {
               hitEnemies.add(e);
               hitAny = true;
-              this.damageEnemy(e, 155, enemyAngle, e.isWindingUp);
+              this.damageEnemy(e, swingDmg, enemyAngle, e.isWindingUp);
 
-              // 피격 지점에 황금 십자(+) 심판 이펙트
               const hitSpark = this.add
-                .circle(e.x, e.y, 14, 0xfef08a, 0.7)
+                .circle(e.x, e.y, 14 + ratio * 8, 0xfef08a, 0.75)
                 .setBlendMode(Phaser.BlendModes.ADD)
                 .setDepth(15);
               this.tweens.add({
                 targets: hitSpark,
-                scale: 2.2,
+                scale: 2.2 + ratio * 0.6,
                 alpha: 0,
                 duration: 160,
                 onComplete: () => hitSpark.destroy(),
@@ -2194,16 +2303,15 @@ class MainScene extends Phaser.Scene {
       },
       onComplete: () => {
         slashGfx.destroy();
-        // 적중 시 성스러운 회복 (느린 공속 보정)
         if (hitAny && Phaser.Math.Between(1, 100) <= 40 && this.state.hp < this.state.maxHp) {
-          this.state.hp = Math.min(this.state.maxHp, this.state.hp + 4);
+          this.state.hp = Math.min(this.state.maxHp, this.state.hp + (isFull ? 6 : 4));
           this.updateHUD();
         }
       },
     });
 
-    // 묵직한 단발 쿨다운 (600ms)
-    this.time.delayedCall(600, () => {
+    // 단타는 520ms, 차징 후딜은 620ms
+    this.time.delayedCall(ratio > 0 ? 720 : 520, () => {
       this.state.canSlash = true;
     });
   }
@@ -2765,7 +2873,7 @@ class MainScene extends Phaser.Scene {
       }
     });
   }
-  
+
   slashCthughaGamma(angle) {
     const castDist = 145;
     const cx = this.player.x + Math.cos(angle) * castDist;
@@ -3446,15 +3554,15 @@ class MainScene extends Phaser.Scene {
         this.hudGuide
           .setText(`[γ: Hastur] Auto-whip ceased. Every cast calls down full-charge lightning upon all nearby foes! (DAMAGE x${st.gammaMult})`)
           .setColor('#fde047');
-          
-        } else if (form === 'CTHULHU') {
+
+      } else if (form === 'CTHULHU') {
         this.cameras.main.flash(750, 94, 234, 212);
         this.cameras.main.shake(600, 0.03);
         this.hudGuide
           .setText(`[γ: Cthulhu] Abyssal Death Laser unlocked! Charge with bursts, then HOLD L-Click to unleash the mega beam. (DAMAGE x${st.gammaMult})`)
           .setColor('#5eead4');
-      
-      
+
+
       } else if (form === 'CTHUGHA') {
         this.cameras.main.flash(750, 249, 115, 22);
         this.cameras.main.shake(600, 0.03);
@@ -3471,7 +3579,7 @@ class MainScene extends Phaser.Scene {
       }
 
 
-       else {
+      else {
         this.cameras.main.flash(750, 220, 38, 38);
         this.cameras.main.shake(700, 0.035);
         this.hudGuide
@@ -9435,7 +9543,7 @@ class MainScene extends Phaser.Scene {
         voidLabel
       );
     }
-    
+
     // 포탈이 1.8초에 걸쳐 서서히 실체화되며 열림
     portalObjs.forEach((obj) => obj.setAlpha(0));
     this.tweens.add({
@@ -9531,8 +9639,8 @@ class MainScene extends Phaser.Scene {
         isVoid
           ? [0xfacc15, 0xffffff, 0xa855f7]
           : isTainted
-          ? [0xa855f7, 0xd8b4fe, 0x6b21a8]
-          : 0xdc2626
+            ? [0xa855f7, 0xd8b4fe, 0x6b21a8]
+            : 0xdc2626
       );
     }
 
