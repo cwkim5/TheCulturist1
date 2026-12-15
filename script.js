@@ -6,7 +6,7 @@
  * Unauthorized copying, modification, distribution, or commercial use of this software is strictly prohibited.
  */
 // ============================================================================
-// [1. DATA & CONFIG] - 수치 밸런싱 테이블
+// [1. DATA & CONFIG] - 수치 밸런싱
 // ============================================================================
 const GAME_CONFIG = {
   DEBUG_UNLOCK_TAINTED: false,
@@ -26,21 +26,21 @@ const GAME_CONFIG = {
     SPEED: 85,
     HP: 85,
     ATTACK_RANGE: 48,
-    WINDUP_TIME: 650, // 카운터 타이밍 (0.65초)
+    WINDUP_TIME: 650, // 카운터 타이밍
     SPAWN_INTERVAL: 1600,
   },
   RANGED_ENEMY: {
-    SPEED: 55, // 기본(85)보다 느림
-    HP: 35, // 단검 1방 컷 (체력 낮음)
-    ATTACK_RANGE: 140, // 140 거리에서 투사체 발사
-    WINDUP_TIME: 800, // 기 모으는 시간 (0.8초간 황금빛 충전)
+    SPEED: 55,
+    HP: 35, // 기본단검1방컷
+    ATTACK_RANGE: 140, // 원거리적 사거리
+    WINDUP_TIME: 800, // 차징시간
     PROJECTILE_SPEED: 220, // 투사체 날아오는 속도
-    SPAWN_INTERVAL: 4500, // 4.5초마다 1마리 스폰
+    SPAWN_INTERVAL: 4500, // 4.5초마다
   },
   BOSS: {
-    HP: 2500, // 압도적인 체력 (단검 데미지 35 기준 약 70방)
-    SPEED: 70, // 묵직한 이속
-    SPAWN_TIME: 100000, // 2분(120,000ms) 뒤 등장
+    HP: 2500, // 단검 기준 약 70방
+    SPEED: 70, // 이속
+    SPAWN_TIME: 100000, // 보스스폰시간
   },
 };
 
@@ -51,6 +51,13 @@ class PreloadScene extends Phaser.Scene {
   constructor() {
     super('PreloadScene');
   }
+
+  preload() {
+    this.load.audio('knife_swing_01', 'assets/audio/SFX_Knife_Slash_01.wav');
+    this.load.audio('knife_swing_02', 'assets/audio/SFX_Knife_Slash_02.wav');
+    this.load.audio('knife_swing_03', 'assets/audio/SFX_Knife_Slash_03.wav');
+  }
+  
 
   create() {
     const { width, height } = this.scale;
@@ -668,6 +675,9 @@ class MainScene extends Phaser.Scene {
       nyarlaCharge: 0,
       nyarlaMegaReady: false,
       nyarlaEyeCooldownUntil: 0,
+      // ★ [추가] 사운드 제어용 상태 변수
+      lastSwingIdx: -1,
+      heartTimer: 0,
     };
 
     this.state.isExAwakened = false;
@@ -1975,6 +1985,7 @@ class MainScene extends Phaser.Scene {
 
     this.applySlashLunge(angle, form);
     this.playCrescentSlash(angle, usesStandardHit);
+    this.playKnifeSwingSfx(); // ★ [추가] 검격 효과음 재생
 
     if (form === 'CTHULHU') this.slashCthulhu(angle);
     else if (form === 'THE FAITHLESS') this.slashFaithless(angle);
@@ -10614,6 +10625,22 @@ class MainScene extends Phaser.Scene {
     });
 
     this.hudGuide.setText(pal.guide).setColor(pal.titleColor);
+  }
+
+  playKnifeSwingSfx() {
+    if (!this.cache.audio.exists('knife_swing_01')) return;
+
+    const keys = ['knife_swing_01', 'knife_swing_02', 'knife_swing_03'];
+    let idx = Phaser.Math.Between(0, keys.length - 1);
+    if (idx === this.state.lastSwingIdx) {
+      idx = (idx + 1) % keys.length;
+    }
+    this.state.lastSwingIdx = idx;
+
+    this.sound.play(keys[idx], {
+      volume: 0.65,
+      detune: Phaser.Math.Between(-35, 35), // 매 타격마다 미세한 피치 변주
+    });
   }
 
 
