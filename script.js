@@ -4038,7 +4038,7 @@ class MainScene extends Phaser.Scene {
     });
 
     this.enemies.getChildren().forEach((e) => {
-      if (!e.active) return;
+      if (!e.active || e.isAzathoth || e.knockbackImmune) return;
       const a = Phaser.Math.Angle.Between(this.player.x, this.player.y, e.x, e.y);
       e.setVelocity(Math.cos(a) * 480, Math.sin(a) * 480);
     });
@@ -9437,6 +9437,7 @@ class MainScene extends Phaser.Scene {
 
     this.boss = this.physics.add.sprite(cx, cy, 'azathoth_core').setDepth(11);
     this.boss.setImmovable(true);
+    this.boss.body.moves = false; // ★ 어떤 넉백/연출에도 좌표 고정
     this.boss.body.setCircle(68, 22, 22);
     this.boss.setAlpha(0.3);
 
