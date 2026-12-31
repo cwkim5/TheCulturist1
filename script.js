@@ -9,7 +9,7 @@
 // [1. DATA & CONFIG] - 수치 밸런싱
 // ============================================================================
 const GAME_CONFIG = {
-  DEBUG_UNLOCK_TAINTED: false,
+  DEBUG_UNLOCK_TAINTED: true,
   DEBUG_UNLOCK_TRUE_KEY: false,
   DEBUG_FAST_TEST: true,
   PLAYER: {
@@ -57,7 +57,7 @@ class PreloadScene extends Phaser.Scene {
     this.load.audio('knife_swing_02', 'assets/audio/SFX_Knife_Slash_02.wav');
     this.load.audio('knife_swing_03', 'assets/audio/SFX_Knife_Slash_03.wav');
   }
-  
+
 
   create() {
     const { width, height } = this.scale;
@@ -1125,7 +1125,6 @@ class MainScene extends Phaser.Scene {
       const isBeta = this.state.awakeningPath === 'BETA';
       const crushRadius = isBeta ? 115 : 95;
       const crushDmg = 65;
-      if (this.state.isAct2 && this.state.form === 'CTHULHU') this.state.gammaProgress++;
 
       const abyssMaw = this.add
         .circle(this.player.x, this.player.y, 20, 0x022c22, 0.75)
@@ -1210,7 +1209,7 @@ class MainScene extends Phaser.Scene {
     this.time.delayedCall(this.state.dashCooldown, () => {
       this.state.canDash = true;
     });
-    
+
   }
 
   drawRitualArena() {
@@ -2172,8 +2171,8 @@ class MainScene extends Phaser.Scene {
   tickFaithlessGammaCharge(time, held) {
     if (!this.gammaChargeGfx || !this.player || !this.player.active) return;
 
-    const maxCharge = 950;
-    const ratio = held < 200 ? 0 : Phaser.Math.Clamp(held / 950, 0, 1);
+    const maxCharge = 700;
+    const ratio = held < 180 ? 0 : Phaser.Math.Clamp(held / maxCharge, 0, 1);
     const isFull = ratio >= 1;
     const aim = this.getAimAngle();
 
@@ -2934,6 +2933,17 @@ class MainScene extends Phaser.Scene {
     if (this.state.comboStep > 0) {
       this.state.comboTimer = this.time.delayedCall(1050, () => {
         this.state.comboStep = 0;
+        (this.state.nodensRifts || []).forEach((r) => {
+          if (r.gfx && r.gfx.active) {
+            this.tweens.add({
+              targets: r.gfx,
+              alpha: 0,
+              duration: 180,
+              onComplete: () => r.gfx.destroy(),
+            });
+          }
+        });
+        this.state.nodensRifts = [];
       });
     }
   }
@@ -3418,7 +3428,6 @@ class MainScene extends Phaser.Scene {
     }
 
     if (isCounterHit) {
-      if (this.state.isAct2 && this.state.form === 'THE FAITHLESS') this.state.gammaProgress++;
       finalDmg *=
         this.state.isTrueMortal && this.state.isExAwakened ? 4.2 : 3.0;
       enemy.isWindingUp = false;
@@ -3453,7 +3462,7 @@ class MainScene extends Phaser.Scene {
     );
 
     // ★ 3. 넉백 처리부에 !enemy.knockbackImmune 조건 추가 (넉백 완전 면역!)
-    if (hitAngle !== null && hitAngle !== undefined && !enemy.isBoss && !enemy.isDeepOne) {
+    if (hitAngle !== null && hitAngle !== undefined && !enemy.isBoss && !enemy.isDeepOne && !enemy.knockbackImmune) {
       enemy.setVelocity(Math.cos(hitAngle) * 260, Math.sin(hitAngle) * 260);
       enemy.isKnockedBack = true;
 
@@ -4000,7 +4009,6 @@ class MainScene extends Phaser.Scene {
     if (enemy.shockStacks >= 3) {
       enemy.shockStacks = 0;
       enemy.isParalyzed = true;
-      if (this.state.isAct2 && this.state.form === 'HASTUR') this.state.gammaProgress++;
 
       // 일반 몹은 그 자리에서 즉시 정지 및 공격 전조 강제 캔슬!
       if (!enemy.isBoss && enemy.body) {
@@ -4275,7 +4283,7 @@ class MainScene extends Phaser.Scene {
           this.chaosMarkGfx.fillCircle(sx, sy, 1.8);
         }
       }
-      
+
       // 4. [노덴스] 사냥꾼의 표식 대상 십자 조준경 렌더링
       if (this.state.form === 'NODENS' && this.state.nodensHuntedTarget === e) {
         const mR = e.isBoss ? 36 : 22;
@@ -4288,7 +4296,7 @@ class MainScene extends Phaser.Scene {
 
     });
 
-    
+
 
   }
 
@@ -4822,6 +4830,11 @@ class MainScene extends Phaser.Scene {
     this.state.maxHp += 30;
     this.state.hp = this.state.maxHp;
     this.lastCthulhuSpitTime = 0;
+    this.lastSlashTime = 0;
+    this.slashCombo = 0;
+    this.slashDir = 1;
+    this.lastMegaLaserTick = 0;
+    this.lastSlashChainTime = 0;
 
     this.cameras.main.flash(450, 16, 185, 129);
 
@@ -5127,7 +5140,6 @@ class MainScene extends Phaser.Scene {
 
   // ★ [크투가 2] 화상 상태인 적 추가 타격 시: 주변 화염 링 폭발 + 화상 전염!
   triggerCthughaRing(centerEnemy) {
-    if (this.state.isAct2 && this.state.form === 'CTHUGHA') this.state.gammaProgress++;
     if (!centerEnemy || !centerEnemy.active) return;
 
 
@@ -6291,7 +6303,6 @@ class MainScene extends Phaser.Scene {
   }
 
   registerParrySuccess() {
-    if (this.state.isAct2 && this.state.form === 'DAGON') this.state.gammaProgress++;
     this.state.successfulParries++;
     this.updateHUD();
 
@@ -7253,7 +7264,6 @@ class MainScene extends Phaser.Scene {
   }
 
   enterChaosMode() {
-    if (this.state.isAct2 && this.state.form === 'NYARLATHOTEP') this.state.gammaProgress++;
     this.state.isChaos = true;
     this.state.nyarlaCombo = 0;
     this.chaosEndTime = this.time.now + 4000; // 기본 4초간 광기 폭주
@@ -7555,7 +7565,7 @@ class MainScene extends Phaser.Scene {
     deepOne.hp = isEsc ? 140 : 95;
     deepOne.baseSpeed = isEsc ? 195 : 160;
     deepOne.isDeepOne = true;
-    deepOne.isKnockbackImmune = true; // ★ 넉백 면역 플래그
+    deepOne.knockbackImmune = true; // ★ 넉백 면역 플래그
     deepOne.tick = Phaser.Math.Between(0, 100);
 
     if (isEsc) deepOne.setTint(0xc084fc);
@@ -7583,11 +7593,6 @@ class MainScene extends Phaser.Scene {
       .setDepth(8)
       .setCollideWorldBounds(true);
     caller.body.setCircle(16, 4, 4);
-
-    caller.hp = 120;
-    caller.baseSpeed = 60;
-    caller.isVoidCaller = true;
-    caller.isRanged = true;
 
     const isEsc = this.state.isAct2Escalated;
     caller.hp = isEsc ? 165 : 120;        // 체력 120 -> 165
