@@ -10,7 +10,7 @@
 // ============================================================================
 const GAME_CONFIG = {
   DEBUG_UNLOCK_TAINTED: true,
-  DEBUG_UNLOCK_TRUE_KEY: false,
+  DEBUG_UNLOCK_TRUE_KEY: true,
   DEBUG_FAST_TEST: true,
   PLAYER: {
     SPEED: 190,
@@ -614,7 +614,61 @@ class PreloadScene extends Phaser.Scene {
 
     oukGfx.generateTexture('oukranos', 96, 96);
     oukGfx.destroy();
+
+    // ==========================================
+    // [OUTER VOID 보스] AZATHOTH 본체 (180x180, 윤곽선 없는 소프트 심연 코어)
+    // ==========================================
+    const azaGfx = this.make.graphics({ x: 0, y: 0, add: false });
+    const ac = 90;
+
+    // 1) 외곽 소프트 그라데이션 (안개가 걷혔을 때 드러나는 심연 오라)
+    const outerLayers = [
+      { r: 86, col: 0x1a0b24, a: 0.14 },
+      { r: 74, col: 0x2b1238, a: 0.24 },
+      { r: 62, col: 0x14081c, a: 0.48 },
+      { r: 50, col: 0x09040e, a: 0.85 },
+      { r: 38, col: 0x020105, a: 1.0 },
+    ];
+    outerLayers.forEach((l) => {
+      azaGfx.fillStyle(l.col, l.a).fillCircle(ac, ac, l.r);
+    });
+
+    // 2) 내부에서 미세하게 맥동하는 핵혼돈(Nuclear Chaos) 성운 결
+    for (let i = 0; i < 12; i++) {
+      const ang = (i * Math.PI * 2) / 12;
+      const dist = 22 + (i % 3) * 10;
+      const col = i % 3 === 0 ? 0x6b21a8 : i % 3 === 1 ? 0x4c1d95 : 0x78350f;
+      azaGfx.fillStyle(col, 0.22);
+      azaGfx.fillCircle(ac + Math.cos(ang) * dist, ac + Math.sin(ang) * dist, 16);
+    }
+
+    // 3) 중심부 칠흑 공허 + 은은한 황금/백색 특이점 핵
+    azaGfx.fillStyle(0x000000, 0.92).fillCircle(ac, ac, 24);
+    azaGfx.fillStyle(0xfef08a, 0.18).fillCircle(ac, ac, 12);
+    azaGfx.fillStyle(0xffffff, 0.35).fillCircle(ac, ac, 4);
+
+    azaGfx.generateTexture('azathoth_core', 180, 180);
+    azaGfx.destroy();
+
+    // ==========================================
+    // [OUTER VOID 전용] 탁한 자색 안개 텍스처 (128x128, 자주빛 + #FFF 저채도)
+    // ==========================================
+    const mistGfx = this.make.graphics({ x: 0, y: 0, add: false });
+    const mc = 64;
+    const mistLayers = [
+      { r: 62, col: 0x3b2d40, a: 0.08 }, // 어두운 회자주
+      { r: 50, col: 0x4f3e57, a: 0.13 }, // 탁한 자색
+      { r: 38, col: 0x63506b, a: 0.16 }, // #FFF가 섞인 연자주 안개
+      { r: 24, col: 0x786580, a: 0.18 }, // 중심부 희뿌연 안개 코어
+    ];
+    mistLayers.forEach((l) => {
+      mistGfx.fillStyle(l.col, l.a).fillCircle(mc, mc, l.r);
+    });
+    mistGfx.generateTexture('azathoth_mist', 128, 128);
+    mistGfx.destroy();
   }
+
+  
 
 }
 
@@ -3455,6 +3509,17 @@ class MainScene extends Phaser.Scene {
     });
 
     enemy.hp -= finalDmg;
+
+    // ★ [아자토스 전용] 페이즈당 최대 20% 데미지 제한 및 즉시 페이즈 전환
+    if (enemy === this.boss && enemy.isAzathoth) {
+      if (enemy.azaPhase < 5 && enemy.hp <= enemy.azaPhaseFloorHp) {
+        enemy.hp = enemy.azaPhaseFloorHp;
+        this.bossHpBar.width = 420 * Math.max(0, enemy.hp / enemy.maxHp);
+        this.advanceAzathothPhase();
+        return;
+      }
+    }
+
     this.bloodEmitter.explode(
       isCounterHit ? 45 : hitAngle !== null ? 14 : 5, // 도트 데미지는 출혈 파티클도 작게
       enemy.x,
@@ -3598,9 +3663,14 @@ class MainScene extends Phaser.Scene {
       }
     }
 
-    // 보스전 중 잡몹 처치 시 킬 수 미증가
+    
+
+    // 보스전 중 잡몹 처치 시 킬 수 미증가 (단, 아자토스 3페이즈 중간보스 진화 트리거는 정상 실행)
     if (this.boss && this.boss.active) {
       enemy.destroy();
+      if (isMidBoss) {
+        this.onDreamMidBossDefeated();
+      }
       return;
     }
 
@@ -7717,13 +7787,17 @@ class MainScene extends Phaser.Scene {
   }
 
   onDreamMidBossDefeated() {
-    // 1. 즉시 감마 진화 발동
-    this.triggerTier2Evolution('GAMMA');
+    // ★ 아우터 보이드(아자토스 3페이즈)에서 처치 시: 진화 루트 연결
+    if (this.state.isTrueRlyeh) {
+      this.triggerTier2Evolution('GAMMA'); // 추후 오메가(-Ω) 구현 시 여기로 교체
+      return;
+    }
 
-    // 2. 200킬까지 드림랜드 적 강화 (스폰 속도 & 스탯 상향)
+    // 기존 드림랜드 처리 유지
+    this.triggerTier2Evolution('GAMMA');
     this.state.isAct2Escalated = true;
-    if (this.deepOneTimer) this.deepOneTimer.delay = 650;    // 나이트건트 스폰 가속
-    if (this.voidCallerTimer) this.voidCallerTimer.delay = 2000; // 문비스트 스폰 가속
+    if (this.deepOneTimer) this.deepOneTimer.delay = 650;
+    if (this.voidCallerTimer) this.voidCallerTimer.delay = 2000;
 
     this.hudGuide
       .setText('[GAMMA AWAKENED] The Dreamlands tremble! Enemies grow fiercer until 200 kills.')
@@ -7776,6 +7850,10 @@ class MainScene extends Phaser.Scene {
   initAct2Loop() {
     this.state.isAct2 = true;
 
+    if (this.state.isTrueRlyeh) {
+      this.spawnAzathoth();
+      return;
+    }
     if (this.state.isTaintedAct2) {
       // ★ 사후 황무지 전용 몹 스폰 루프
       this.deepOneTimer = this.time.addEvent({
@@ -8550,6 +8628,10 @@ class MainScene extends Phaser.Scene {
       this.handleOukranosAI(time);
       return;
     }
+    if (this.boss.isAzathoth) {
+      this.handleAzathothAI(time);
+      return;
+    }
 
     // ★ 체력 50% 이하 시 즉시 2페이즈 돌입 체크
     if (this.boss.phase === 1 && this.boss.hp <= this.boss.maxHp * 0.5) {
@@ -9274,6 +9356,428 @@ class MainScene extends Phaser.Scene {
     });
   }
 
+  spawnAzathoth() {
+    if (this.state.isAct2BossSpawned || this.state.isGameOver) return;
+    this.state.isAct2BossSpawned = true;
+    this.state.isBossSpawned = true;
+
+    const cx = 700;
+    const cy = 700;
+
+    this.cameras.main.shake(900, 0.02);
+
+    this.bossHpBg.setVisible(true);
+    this.bossHpBar.setVisible(true);
+    this.bossHpBar.width = 420;
+    this.bossHpBar.setFillStyle(0x63506b);
+    this.bossName
+      .setText('AZATHOTH, THE OUTER GOD')
+      .setColor('#d8b4f8')
+      .setVisible(true);
+
+    this.boss = this.physics.add.sprite(cx, cy, 'azathoth_core').setDepth(11);
+    this.boss.setImmovable(true);
+    this.boss.body.setCircle(68, 22, 22);
+    this.boss.setAlpha(0.3);
+
+    this.boss.hp = 6000; // 페이즈당 20% = 1200 데미지
+    this.boss.maxHp = 6000;
+    this.boss.isBoss = true;
+    this.boss.isAzathoth = true;
+    this.boss.knockbackImmune = true;
+
+    // ★ 5페이즈 레이드 상태 변수
+    this.boss.azaPhase = 1;
+    this.boss.azaState = 'IMMUNE'; // 'IMMUNE' | 'GROGGY'
+    this.boss.azaPhaseFloorHp = this.boss.maxHp * 0.8;
+    this.boss.isInvulnerableBoss = true;
+    this.boss.isHitCooldown = false;
+    this.boss.nextBoltTime = this.time.now + 1600;
+    this.boss.boltToggle = 0; // 전방위 / 플레이어 조준 교대용
+
+    this.enemies.add(this.boss);
+
+    // 무적 상태 표시용 은은한 자색 결계 링 (그로기 시 숨김)
+    this.azathothShieldGfx = this.add
+      .circle(cx, cy, 86, 0x4c1d95, 0.08)
+      .setStrokeStyle(2, 0xa855f7, 0.45)
+      .setDepth(12);
+
+    // 본체를 감싸는 다층 자색 안개 구름 (7겹)
+    this.azathothMistLayers = [];
+    for (let i = 0; i < 7; i++) {
+      const ang = (i * Math.PI * 2) / 7;
+      const dist = i === 0 ? 0 : Phaser.Math.Between(22, 52);
+      const mist = this.add
+        .image(
+          cx + Math.cos(ang) * dist,
+          cy + Math.sin(ang) * dist,
+          'azathoth_mist'
+        )
+        .setScale(i === 0 ? 2.4 : Phaser.Math.FloatBetween(1.4, 2.0))
+        .setAlpha(0.85)
+        .setDepth(13);
+
+      mist.orbitAngle = ang;
+      mist.orbitDist = dist;
+      mist.orbitSpeed = (i % 2 === 0 ? 1 : -1) * Phaser.Math.FloatBetween(0.0003, 0.0008);
+      mist.baseScale = mist.scaleX;
+      this.azathothMistLayers.push(mist);
+    }
+
+    this.azathothMistEmitter = this.add
+      .particles(cx, cy, 'azathoth_mist', {
+        emitZone: { type: 'random', source: new Phaser.Geom.Circle(0, 0, 75) },
+        scale: { start: 0.45, end: 1.1 },
+        alpha: { start: 0.28, end: 0 },
+        speed: { min: 6, max: 18 },
+        angle: { min: 0, max: 360 },
+        lifespan: { min: 1800, max: 3200 },
+        frequency: 110,
+      })
+      .setDepth(13);
+
+    // 접촉 피격 & 패링 판정
+    this.physics.add.overlap(this.player, this.boss, () => {
+      if (
+        !this.boss ||
+        !this.boss.active ||
+        this.state.isDashing ||
+        this.boss.isHitCooldown
+      )
+        return;
+
+      const pushAngle = Phaser.Math.Angle.Between(
+        this.boss.x,
+        this.boss.y,
+        this.player.x,
+        this.player.y
+      );
+
+      if (this.state.isParrying) {
+        this.registerParrySuccess();
+        if (this.state.form === 'DAGON') this.triggerDagonWave();
+        if (!this.boss || !this.boss.active) return;
+        this.damageEnemy(this.boss, 120, null, true); // 무적이면 damageEnemy가 자동 무시
+      } else {
+        this.cameras.main.shake(200, 0.02);
+        this.takeDamage(20);
+        this.player.setVelocity(Math.cos(pushAngle) * 320, Math.sin(pushAngle) * 320);
+      }
+
+      if (!this.boss || !this.boss.active) return;
+      this.boss.isHitCooldown = true;
+      this.time.delayedCall(500, () => {
+        if (this.boss && this.boss.active) this.boss.isHitCooldown = false;
+      });
+    });
+
+    // 1페이즈 기믹 개시
+    this.startAzathothPhase(1);
+  }
+
+  // [1] 페이즈 시작 (1, 3, 5: 잡몹 섬멸 / 2, 4: 패턴 돌파)
+  startAzathothPhase(phase) {
+    if (!this.boss || !this.boss.active || this.state.isGameOver) return;
+
+    if (this.azaTrialTimer) {
+      this.azaTrialTimer.remove();
+      this.azaTrialTimer = null;
+    }
+    if (this.azaGroggyTimer) {
+      this.azaGroggyTimer.remove();
+      this.azaGroggyTimer = null;
+    }
+
+    this.boss.azaPhase = phase;
+    this.boss.azaState = 'IMMUNE';
+    this.boss.isInvulnerableBoss = true;
+    this.boss.azaPhaseFloorHp = Math.max(0, Math.round(this.boss.maxHp * (1 - phase * 0.2)));
+    this.boss.nextBoltTime = this.time.now + 1200;
+
+    if (this.azathothShieldGfx) this.azathothShieldGfx.setVisible(true);
+    this.bossHpBar.setFillStyle(0x63506b);
+    this.bossName.setColor('#d8b4f8');
+
+    const isMobPhase = phase === 1 || phase === 3 || phase === 5;
+    this.boss.azaTrialType = isMobPhase ? 'MOBS' : 'PATTERN';
+
+    if (isMobPhase) {
+      if (phase === 3 && !this.boss.midBossSpawned) {
+        // 3페이즈 최초 진입: 호위 몹 2마리 + 카다스의 수호자(중간보스)
+        this.boss.midBossSpawned = true;
+        this.spawnAzathothAdds(2, phase);
+        this.spawnAzathothMidBoss();
+      } else {
+        // 1페이즈(4마리), 3페이즈 재도전(6마리), 5페이즈(8마리)
+        const addCount = phase === 1 ? 4 : phase === 3 ? 6 : 8;
+        this.spawnAzathothAdds(addCount, phase);
+      }
+    } else {
+      // 2, 4페이즈: 일정 시간 패턴 버티기 (추후 전용 패턴으로 교체하기 쉬운 구조)
+      const surviveMs = phase === 2 ? 7500 : 9000;
+      this.hudGuide
+        .setText(`[PHASE ${phase}] Survive the Nuclear Chaos barrage to expose Azathoth!`)
+        .setColor('#e879f9');
+
+      this.azaTrialTimer = this.time.delayedCall(surviveMs, () => {
+        if (this.boss && this.boss.active && this.boss.azaState === 'IMMUNE') {
+          this.triggerAzathothGroggy();
+        }
+      });
+    }
+  }
+
+  // 아자토스 3페이즈 전용 중간보스 소환 (isAzathothAdd 태그 부여)
+  spawnAzathothMidBoss() {
+    if (this.state.isGameOver) return;
+
+    this.cameras.main.flash(450, 254, 240, 138);
+    this.cameras.main.shake(400, 0.02);
+
+    // 플레이어 반대편 궤도(남쪽/북쪽)에 소환
+    const bx = 700;
+    const by = this.player.y > 700 ? 320 : 1080;
+
+    const midBoss = this.enemies
+      .create(bx, by, 'dream_warden')
+      .setScale(1.1)
+      .setDepth(10)
+      .setCollideWorldBounds(true);
+
+    midBoss.body.setCircle(22, 14, 14);
+    midBoss.hp = 650;
+    midBoss.baseSpeed = 85;
+    midBoss.isRanged = true;
+    midBoss.isBloodSniper = true;
+    midBoss.isDreamMidBoss = true;
+    midBoss.isAzathothAdd = true; // ★ 처치해야 3페이즈 그로기 개방
+  }
+
+  // [2] 성운 특이점(Astral Nodes)에서 레이드 잡몹 소환
+  spawnAzathothAdds(count, phase) {
+    const cx = 700;
+    const cy = 700;
+
+    for (let i = 0; i < count; i++) {
+      const nodeIdx = i % 6;
+      const a = (nodeIdx * Math.PI * 2) / 6;
+      const sx = cx + Math.cos(a) * 460 + Phaser.Math.Between(-30, 30);
+      const sy = cy + Math.sin(a) * 460 + Phaser.Math.Between(-30, 30);
+
+      // 임시로 기존 Void Caller / Nightgaunt 활용 (추후 아우터 보이드 전용 몹으로 교체 가능)
+      const isRanged = i % 3 === 2;
+      const tex = isRanged ? 'void_caller' : 'ashen_hound';
+      const add = this.enemies
+        .create(sx, sy, tex)
+        .setDepth(8)
+        .setCollideWorldBounds(true);
+
+      add.body.setCircle(14, 4, 4);
+      add.hp = (isRanged ? 120 : 95) + phase * 15;
+      add.baseSpeed = isRanged ? 70 : 175 + phase * 8;
+      add.isRanged = isRanged;
+      add.isVoidCaller = isRanged;
+      add.isAzathothAdd = true; // ★ 아자토스 페이즈 클리어 체크용 태그
+      add.setTint(0xd8b4f8);
+
+      // 소환 파동 연출
+      const spawnRing = this.add
+        .circle(sx, sy, 12, 0xa855f7, 0.5)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(9);
+      this.tweens.add({
+        targets: spawnRing,
+        scale: 3.5,
+        alpha: 0,
+        duration: 280,
+        onComplete: () => spawnRing.destroy(),
+      });
+    }
+  }
+
+  // [3] 그로기 상태 진입 (무적 해제 & 20% 딜타임)
+  triggerAzathothGroggy() {
+    if (!this.boss || !this.boss.active || this.boss.azaState === 'GROGGY') return;
+
+    this.boss.azaState = 'GROGGY';
+    this.boss.isInvulnerableBoss = false;
+
+    if (this.azathothShieldGfx) this.azathothShieldGfx.setVisible(false);
+
+    // 그로기 진입 시각 피드백 (화면 플래시 + 결계 파쇄 파동)
+    this.cameras.main.flash(260, 232, 121, 249);
+    this.cameras.main.shake(320, 0.018);
+
+    const breakRing = this.add
+      .circle(this.boss.x, this.boss.y, 40, 0xe879f9, 0.45)
+      .setStrokeStyle(4, 0xffffff, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(15);
+    this.tweens.add({
+      targets: breakRing,
+      scale: 8,
+      alpha: 0,
+      duration: 420,
+      ease: 'Cubic.easeOut',
+      onComplete: () => breakRing.destroy(),
+    });
+
+    this.bossHpBar.setFillStyle(0xfacc15);
+    this.bossName.setColor('#fde047');
+
+    this.hudGuide
+      .setText('[GROGGY] The veil is shattered! Strike Azathoth now!')
+      .setColor('#fde047');
+
+    // 6.5초 내에 20%를 다 못 깎으면 무적으로 복귀하고 현재 페이즈 기믹 재개
+    if (this.azaGroggyTimer) this.azaGroggyTimer.remove();
+    this.azaGroggyTimer = this.time.delayedCall(6500, () => {
+      if (this.boss && this.boss.active && this.boss.azaState === 'GROGGY') {
+        this.startAzathothPhase(this.boss.azaPhase);
+      }
+    });
+  }
+
+  // [4] 20% 데미지 달성 시 즉시 다음 페이즈로 전환
+  advanceAzathothPhase() {
+    if (!this.boss || !this.boss.active) return;
+
+    if (this.azaGroggyTimer) {
+      this.azaGroggyTimer.remove();
+      this.azaGroggyTimer = null;
+    }
+
+    const nextPhase = this.boss.azaPhase + 1;
+
+    // 페이즈 전환 충격파 (근접 딜러 안전하게 바깥으로 밀어냄)
+    this.cameras.main.shake(500, 0.025);
+    const pushRing = this.add
+      .circle(this.boss.x, this.boss.y, 35, 0xa855f7, 0.5)
+      .setStrokeStyle(4, 0xfef08a, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(15);
+    this.tweens.add({
+      targets: pushRing,
+      scale: 10,
+      alpha: 0,
+      duration: 500,
+      ease: 'Cubic.easeOut',
+      onComplete: () => pushRing.destroy(),
+    });
+
+    const dist = Phaser.Math.Distance.Between(this.boss.x, this.boss.y, this.player.x, this.player.y);
+    if (dist < 220) {
+      const a = Phaser.Math.Angle.Between(this.boss.x, this.boss.y, this.player.x, this.player.y);
+      this.player.setVelocity(Math.cos(a) * 420, Math.sin(a) * 420);
+    }
+
+    this.startAzathothPhase(nextPhase);
+  }
+
+  // [5] 무적 중 발사하는 단순 보랏빛 Bolt (전방위 링 / 플레이어 조준 교대)
+  fireAzathothSimplePattern() {
+    if (!this.boss || !this.boss.active || this.state.isGameOver) return;
+
+    const bx = this.boss.x;
+    const by = this.boss.y;
+    const phase = this.boss.azaPhase || 1;
+    const isPatternPhase = this.boss.azaTrialType === 'PATTERN';
+
+    this.boss.boltToggle = (this.boss.boltToggle || 0) + 1;
+    const fireRing = this.boss.boltToggle % 2 === 1;
+
+    const spawnPurpleBolt = (angle, speed) => {
+      const bolt = this.projectiles
+        .create(bx + Math.cos(angle) * 42, by + Math.sin(angle) * 42, 'dream_bolt')
+        .setTint(0xc084fc)
+        .setScale(1.3)
+        .setDepth(9);
+      bolt.setRotation(angle);
+      bolt.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+      this.time.delayedCall(3800, () => {
+        if (bolt && bolt.active) bolt.destroy();
+      });
+    };
+
+    if (fireRing) {
+      // 전방위 보랏빛 Bolt 링 (페이즈가 오를수록 탄 수 소폭 증가)
+      const count = (isPatternPhase ? 12 : 8) + phase * 2;
+      const offset = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const spd = isPatternPhase ? 250 + phase * 18 : 210 + phase * 12;
+      for (let i = 0; i < count; i++) {
+        spawnPurpleBolt(offset + (i * Math.PI * 2) / count, spd);
+      }
+    } else {
+      // 플레이어 방향 3~5갈래 부채꼴 보랏빛 Bolt
+      const aim = Phaser.Math.Angle.Between(bx, by, this.player.x, this.player.y);
+      const spreads = isPatternPhase ? [-0.32, -0.16, 0, 0.16, 0.32] : [-0.22, 0, 0.22];
+      const spd = isPatternPhase ? 310 + phase * 18 : 270 + phase * 12;
+      spreads.forEach((off) => spawnPurpleBolt(aim + off, spd));
+    }
+  }
+
+  // [6] 아자토스 메인 AI 루프
+  handleAzathothAI(time) {
+    if (!this.boss || !this.boss.active) return;
+
+    const phase = this.boss.azaPhase || 1;
+    const isGroggy = this.boss.azaState === 'GROGGY';
+
+    // 페이즈 진행(1 -> 5)에 따라 안개가 5단계로 점진 소멸
+    // (1페이즈: 1.0, 2: 0.78, 3: 0.55, 4: 0.32, 5: 0.08 / 그로기 중엔 살짝 더 걷힘)
+    const phaseMistBase = Phaser.Math.Clamp(1 - (phase - 1) * 0.23, 0.05, 1);
+    const mistDensity = isGroggy ? phaseMistBase * 0.45 : phaseMistBase;
+
+    // 본체 회전 및 알파 (안개가 걷힐수록 선명해짐)
+    this.boss.setAlpha(Phaser.Math.Linear(1.0, 0.3, mistDensity));
+    this.boss.rotation += isGroggy ? 0.0008 : 0.002 + phase * 0.0008;
+    const breath = 1 + Math.sin(time * (isGroggy ? 0.008 : 0.0025)) * 0.04;
+    this.boss.setScale(breath);
+
+    // 자색 안개 업데이트
+    if (this.azathothMistLayers) {
+      this.azathothMistLayers.forEach((m, idx) => {
+        if (!m || !m.active) return;
+        m.orbitAngle += m.orbitSpeed * (this.game.loop.delta || 16.6);
+        const spread = m.orbitDist + (1 - mistDensity) * 50;
+        m.setPosition(
+          this.boss.x + Math.cos(m.orbitAngle) * spread,
+          this.boss.y + Math.sin(m.orbitAngle) * spread
+        );
+        m.setAlpha(0.85 * mistDensity);
+        m.setScale(m.baseScale * (0.85 + Math.sin(time * 0.002 + idx) * 0.08));
+      });
+    }
+    if (this.azathothMistEmitter) {
+      this.azathothMistEmitter.emitting = mistDensity > 0.15;
+    }
+
+    // 무적 상태일 때만 기믹 체크 & 보랏빛 Bolt 발사
+    if (!isGroggy) {
+      // 1) 잡몹 섬멸 페이즈라면 남은 몹이 0마리일 때 즉시 그로기 진입
+      if (this.boss.azaTrialType === 'MOBS') {
+        const remainingAdds = this.enemies
+          .getChildren()
+          .filter((e) => e.active && e.isAzathothAdd).length;
+        if (remainingAdds === 0) {
+          this.triggerAzathothGroggy();
+          return;
+        }
+      }
+
+      // 2) 단순 보랏빛 Bolt 발사 타이머
+      if (time >= this.boss.nextBoltTime) {
+        this.fireAzathothSimplePattern();
+        const interval =
+          this.boss.azaTrialType === 'PATTERN'
+            ? Math.max(750, 1250 - phase * 90)
+            : Math.max(1300, 1900 - phase * 100);
+        this.boss.nextBoltTime = time + interval;
+      }
+    }
+  }
+
   handleEnemiesAI() {
     this.enemies.getChildren().forEach((e) => {
       if (!e.active || e.isKnockedBack) return;
@@ -9556,7 +10060,30 @@ class MainScene extends Phaser.Scene {
     if (!this.boss) return;
     const bx = this.boss.x;
     const by = this.boss.y;
-    const wasAct2Boss = this.boss.isGreatDeepOne || this.boss.isOukranos;
+    const wasAct2Boss =
+      this.boss.isGreatDeepOne || this.boss.isOukranos || this.boss.isAzathoth;
+
+    if (this.azathothMistLayers) {
+      this.azathothMistLayers.forEach((m) => { if (m && m.active) m.destroy(); });
+      this.azathothMistLayers = [];
+    }
+    if (this.azathothMistEmitter) {
+      this.azathothMistEmitter.destroy();
+      this.azathothMistEmitter = null;
+    }
+    if (this.azathothShieldGfx) {
+      this.azathothShieldGfx.destroy();
+      this.azathothShieldGfx = null;
+    }
+    if (this.azaTrialTimer) {
+      this.azaTrialTimer.remove();
+      this.azaTrialTimer = null;
+    }
+    if (this.azaGroggyTimer) {
+      this.azaGroggyTimer.remove();
+      this.azaGroggyTimer = null;
+    }
+
 
     if (this.oukClones) {
       this.oukClones.forEach((c) => { if (c && c.active) c.destroy(); });
@@ -10600,7 +11127,11 @@ class MainScene extends Phaser.Scene {
       })
       .setDepth(-2);
 
-    this.player.setPosition(cx, cy);
+    if (isVoid) {
+      this.player.setPosition(cx, cy + 320);
+    } else {
+      this.player.setPosition(cx, cy);
+    }
     this.physics.world.resume();
     this.cameras.main.fadeIn(1000, isVoid ? 4 : isTainted ? 13 : 2, isVoid ? 2 : 6, isVoid ? 10 : isTainted ? 24 : 23);
 
