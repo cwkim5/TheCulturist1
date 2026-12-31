@@ -1221,36 +1221,6 @@ class MainScene extends Phaser.Scene {
       this.applyAreaDamage(this.player.x, this.player.y, crushRadius, null, crushDmg);
     }
 
-    // ★ [노덴스 기본 패시브] 대시 사용 시 마우스 조준 부근 강적에게 '사냥꾼의 표식' 부여
-    if (this.state.form === 'NODENS') {
-      const worldPt = this.cameras.main.getWorldPoint(
-        this.input.activePointer.x,
-        this.input.activePointer.y
-      );
-      let bestTarget = null;
-      let bestScore = Infinity;
-
-      this.enemies.getChildren().forEach((e) => {
-        if (!e.active) return;
-        const dToCursor = Phaser.Math.Distance.Between(worldPt.x, worldPt.y, e.x, e.y);
-        if (dToCursor <= 260) {
-          // 보스에게 가중치(-180)를 주어 우선 표적 지정
-          const score = dToCursor - (e.isBoss ? 180 : 0);
-          if (score < bestScore) {
-            bestScore = score;
-            bestTarget = e;
-          }
-        }
-      });
-
-      if (bestTarget) {
-        this.state.nodensHuntedTarget = bestTarget;
-        if (this.nodensMarkTimer) this.nodensMarkTimer.remove();
-        this.nodensMarkTimer = this.time.delayedCall(4000, () => {
-          this.state.nodensHuntedTarget = null;
-        });
-      }
-    }
 
     // 5. 대시 속도 종료 및 초기화 (0.12초로 아주 기민하게 설정)
     this.time.delayedCall(this.state.dashDuration, () => {
@@ -2838,7 +2808,7 @@ class MainScene extends Phaser.Scene {
       if (this.player) this.player.isLunging = false;
     });
 
-    // 1타 & 2타: 허공에 차원 균열선을 새기고 절단
+    // 1타 & 2타: 허공에 차원 균열선을 새기고 절단 + 적중 대상 표식 각인
     if (this.state.comboStep === 1 || this.state.comboStep === 2) {
       const isStep1 = this.state.comboStep === 1;
       currentCooldown = isStep1 ? 260 : 300;
@@ -2863,9 +2833,24 @@ class MainScene extends Phaser.Scene {
       });
 
       this.state.nodensRifts.push({ x: rx, y: ry, gfx: riftGfx });
-      this.applyAreaDamage(rx, ry, len * 0.58, angle, isStep1 ? 45 : 62);
+
+      // 범위 내 적 타격 및 사냥꾼의 표식(isNodensMarked) 부여
+      const hitRadius = len * 0.58;
+      const hitDmg = isStep1 ? 45 : 62;
+      [...this.enemies.getChildren()].forEach((e) => {
+        if (!e.active) return;
+        if (Phaser.Math.Distance.Between(rx, ry, e.x, e.y) <= hitRadius + (e.isBoss ? 24 : 0)) {
+          this.damageEnemy(e, hitDmg, angle, e.isWindingUp);
+          if (e.active) {
+            e.isNodensMarked = true;
+            if (e.isBoss || !this.state.nodensHuntedTarget || !this.state.nodensHuntedTarget.active) {
+              this.state.nodensHuntedTarget = e;
+            }
+          }
+        }
+      });
     }
-    // 3타: 공간 봉합 (균열선 수축 폭발 + 적 끌어당김 + 사냥개 환영 소환)
+    // 3타: 공간 봉합 (균열선 수축 + 표식 파쇄 크리티컬 + 사냥개 환영 소환)
     else if (this.state.comboStep === 3) {
       currentCooldown = isBeta ? 340 : isAlpha ? 480 : 580;
       if (!isBeta) this.state.comboStep = 0;
@@ -2873,7 +2858,7 @@ class MainScene extends Phaser.Scene {
       const focusX = this.player.x + Math.cos(angle) * 115;
       const focusY = this.player.y + Math.sin(angle) * 115;
 
-      // 그어둔 균열선들이 봉합 지점(focusX, focusY)으로 빨려 들어가며 폭발
+      // 그어둔 균열선들이 봉합 지점으로 빨려 들어가며 소멸
       (this.state.nodensRifts || []).forEach((r) => {
         if (r.gfx && r.gfx.active) {
           this.tweens.add({
@@ -2909,17 +2894,27 @@ class MainScene extends Phaser.Scene {
 
       this.cameras.main.shake(150, 0.013);
 
-      // 주변 적을 봉합 중심점으로 끌어당기며 광역 절단
+      // 주변 적을 봉합 중심점으로 끌어당기며 광역 절단 (+ 표식 파쇄 1.65배 크리티컬)
       const sealRadius = isAlpha ? 155 : 125;
+      const baseSealDmg = isAlpha ? 95 : 78;
       [...this.enemies.getChildren()].forEach((e) => {
         if (!e.active) return;
         if (Phaser.Math.Distance.Between(focusX, focusY, e.x, e.y) <= sealRadius + (e.isBoss ? 24 : 0)) {
           const pullAngle = e.isBoss ? null : Phaser.Math.Angle.Between(e.x, e.y, focusX, focusY);
-          this.damageEnemy(e, isAlpha ? 95 : 78, pullAngle, e.isWindingUp);
+          const wasMarked = !!e.isNodensMarked;
+
+          if (wasMarked) {
+            e.isNodensMarked = false;
+            if (this.state.nodensHuntedTarget === e) this.state.nodensHuntedTarget = null;
+            this.playNodensMarkShatter(e.x, e.y);
+          }
+
+          const finalDmg = wasMarked ? Math.round(baseSealDmg * 1.65) : baseSealDmg;
+          this.damageEnemy(e, finalDmg, pullAngle, e.isWindingUp);
         }
       });
 
-      // ★ 알파(-α) 이상: 균열의 틈새에서 심연의 사냥개(Nightgaunt) 환영 소환!
+      // 알파(-α) 이상: 균열의 틈새에서 심연의 사냥개 환영 소환
       if (isAlpha) {
         const houndCount = isBeta ? 4 : 2;
         for (let i = 0; i < houndCount; i++) {
@@ -2939,7 +2934,6 @@ class MainScene extends Phaser.Scene {
       const nx = Phaser.Math.Clamp(oldX + Math.cos(angle) * leapDist, 60, 1340);
       const ny = Phaser.Math.Clamp(oldY + Math.sin(angle) * leapDist, 60, 1340);
 
-      // 도약 궤적선 & 0.35초 무적 부여
       const leapLine = this.add.graphics().setDepth(15).setBlendMode(Phaser.BlendModes.ADD);
       leapLine.lineStyle(4, 0xe0f2fe, 0.95).lineBetween(oldX, oldY, nx, ny);
       this.tweens.add({ targets: leapLine, alpha: 0, duration: 220, onComplete: () => leapLine.destroy() });
@@ -2983,7 +2977,7 @@ class MainScene extends Phaser.Scene {
       this.state.canSlash = true;
     });
 
-    // 콤보 초기화 타이머 (잔여 균열선도 함께 정리)
+    // 콤보 초기화 타이머 (잔여 균열선 및 표식 일괄 정리)
     if (this.state.comboStep > 0) {
       this.state.comboTimer = this.time.delayedCall(1050, () => {
         this.state.comboStep = 0;
@@ -2998,6 +2992,76 @@ class MainScene extends Phaser.Scene {
           }
         });
         this.state.nodensRifts = [];
+        this.enemies.getChildren().forEach((e) => {
+          if (e.active) e.isNodensMarked = false;
+        });
+        this.state.nodensHuntedTarget = null;
+      });
+    }
+  }
+
+  // [노덴스 전용] 사냥꾼의 표식 파쇄 폭발 이펙트
+  playNodensMarkShatter(x, y) {
+    // 1. 중심 X자 파쇄 섬광
+    [Math.PI / 4, -Math.PI / 4].forEach((rot) => {
+      const flash = this.add
+        .rectangle(x, y, 76, 5, 0xffffff, 1)
+        .setRotation(rot)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(17);
+      this.tweens.add({
+        targets: flash,
+        scaleX: 1.5,
+        scaleY: 0.1,
+        alpha: 0,
+        duration: 200,
+        ease: 'Cubic.easeOut',
+        onComplete: () => flash.destroy(),
+      });
+    });
+
+    // 2. 팽창하며 깨지는 시안 충격파 링
+    const ring = this.add
+      .circle(x, y, 14, 0x7dd3fc, 0.35)
+      .setStrokeStyle(2.5, 0xffffff, 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(16);
+    this.tweens.add({
+      targets: ring,
+      scale: 3.4,
+      alpha: 0,
+      duration: 240,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+
+    // 3. 조준경이 산산조각 나며 사방으로 튕겨나가는 6개의 차원 파편
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI * 2) / 6 + Phaser.Math.FloatBetween(-0.25, 0.25);
+      const dist = Phaser.Math.Between(34, 62);
+      const shard = this.add
+        .rectangle(
+          x + Math.cos(a) * 10,
+          y + Math.sin(a) * 10,
+          Phaser.Math.Between(8, 14),
+          Phaser.Math.Between(2.5, 4.5),
+          i % 2 === 0 ? 0xffffff : 0x38bdf8,
+          0.95
+        )
+        .setRotation(a)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(17);
+
+      this.tweens.add({
+        targets: shard,
+        x: x + Math.cos(a) * dist,
+        y: y + Math.sin(a) * dist,
+        rotation: a + Phaser.Math.FloatBetween(-1.2, 1.2),
+        scale: 0.2,
+        alpha: 0,
+        duration: Phaser.Math.Between(200, 300),
+        ease: 'Cubic.easeOut',
+        onComplete: () => shard.destroy(),
       });
     }
   }
@@ -3475,10 +3539,6 @@ class MainScene extends Phaser.Scene {
     // ★ 2. 그레이트 딥 원 특성: 받는 피해 70% 적용 (30% 피해 감소)
     if (enemy.isGreatDeepOne || enemy.isOukranos) {
       finalDmg *= 0.7;
-    }
-
-    if (this.state.form === 'NODENS' && this.state.nodensHuntedTarget === enemy) {
-      finalDmg *= 1.25;
     }
 
     if (isCounterHit) {
@@ -4355,7 +4415,7 @@ class MainScene extends Phaser.Scene {
       }
 
       // 4. [노덴스] 사냥꾼의 표식 대상 십자 조준경 렌더링
-      if (this.state.form === 'NODENS' && this.state.nodensHuntedTarget === e) {
+      if (this.state.form === 'NODENS' && e.isNodensMarked) {
         const mR = e.isBoss ? 36 : 22;
         const pulse = Math.sin(time * 0.012) * 3;
         this.chaosMarkGfx.lineStyle(2, 0x7dd3fc, 0.95);
